@@ -15,7 +15,7 @@ const formatLabel: Record<string, string> = {
     round_robin: "พบกันหมด",
     knockout: "แพ้คัดออก",
     americano: "อเมริกาโน",
-    endless_mode: "หมุนเวียน",
+    endless_mode: "ตีก๊วน",
 };
 
 const Dot = () => <span aria-hidden className="h-1 w-1 shrink-0 rounded-full bg-slate-600" />;

@@ -27,7 +27,7 @@ const FORMAT: Record<string, string> = {
     round_robin: "พบกันหมด",
     knockout: "แพ้คัดออก",
     americano: "อเมริกาโน",
-    endless_mode: "หมุนเวียน",
+    endless_mode: "ตีก๊วน",
 };
 
 const MODE: Record<string, string> = { ranking: "Ranking", party: "Party", casual: "Casual" };

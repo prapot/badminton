@@ -274,14 +274,14 @@ const DrawSection: React.FC<DrawSectionProps> = ({
                 <div className="mt-8 flex flex-col items-center gap-4">
                     <div className="w-full bg-indigo-500/5 border border-indigo-500/10 rounded-2xl p-6 text-center">
                         <div className="w-12 h-12 bg-indigo-500/10 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl">♾️</div>
-                        <h3 className="text-white font-bold mb-1">ยินดีต้อนรับสู่โหมดไร้สิ้นสุด</h3>
-                        <p className="text-xs text-slate-400 mb-6">โหมดนี้จะเริ่มการแข่งโดยไม่ต้องสุ่มคู่ล่วงหน้าทั้งรายการ<br />ระบบจะสุ่มแมตช์แรกให้ และคุณสามารถจัดคู่ถัดไปได้เรื่อยๆ</p>
+                        <h3 className="text-white font-bold mb-1">พร้อมเริ่มตีก๊วน</h3>
+                        <p className="text-xs text-slate-400 mb-6">โหมดนี้จะเริ่มการแข่งโดยไม่ต้องสุ่มคู่ล่วงหน้าทั้งรายการ<br />กดเริ่มแล้วสุ่มคู่ลงสนามได้เรื่อย ๆ จากการ์ด &quot;สุ่มคู่ถัดไป&quot;</p>
                         <button
                             onClick={handleStartTournament}
                             disabled={starting}
                             className="w-full sm:w-auto px-10 py-3.5 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white font-black rounded-xl transition-all shadow-xl shadow-indigo-500/20 disabled:opacity-50"
                         >
-                            {starting ? "กำลังเตรียมการ..." : "🚀 เริ่มโหมดไร้สิ้นสุด"}
+                            {starting ? "กำลังเตรียมการ..." : "🚀 เริ่มตีก๊วน"}
                         </button>
                     </div>
                 </div>

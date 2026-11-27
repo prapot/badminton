@@ -30,7 +30,7 @@ describe("ScheduleRow", () => {
         expect(screen.getByRole("link")).toHaveAttribute("href", "/tournament/abc");
         expect(screen.getByText("คืนวันอังคาร")).toBeInTheDocument();
         expect(screen.getByText("12 คน")).toBeInTheDocument();
-        expect(screen.getByText("คู่ · หมุนเวียน")).toBeInTheDocument();
+        expect(screen.getByText("คู่ · ตีก๊วน")).toBeInTheDocument();
         expect(screen.getByText("🏆 Ranking")).toBeInTheDocument();
     });
 

@@ -278,4 +278,73 @@ describe("endless matchmaking", () => {
             expect(pairingKey({ teamA: [a, b], teamB: [c, d] })).not.toBe(pairingKey({ teamA: [a, c], teamB: [b, d] }));
         });
     });
+
+    describe("waiting line", () => {
+        /** Several courts at once; a random court finishes before each new draw; finishedAt = finishing order */
+        function simCourts(n: number, courts: number, rounds: number, seed: number) {
+            const ps = Array.from({ length: n }, (_, i) => player(i + 1, ["BG", "N", "S", "P", "หน้าบ้าน"][i % 5]));
+            const rng = seeded(seed);
+            const past: PastMatch[] = [];
+            const games = new Map(ps.map(p => [p.id, 0]));
+            const onCourt: PastMatch[] = [];
+            const freeSince = new Map(ps.map(p => [p.id, 0]));
+            let clock = 0, maxWait = 0;
+            for (let r = 1; r <= rounds; r++) {
+                if (onCourt.length >= courts) {
+                    const m = onCourt.splice(Math.floor(rng() * onCourt.length), 1)[0];
+                    m.finishedAt = ++clock;
+                    [...m.teamA, ...m.teamB].forEach(id => freeSince.set(id, clock));
+                }
+                const busy = new Set(onCourt.flatMap(m => [...m.teamA, ...m.teamB]));
+                const entities: Entity[] = ps.filter(p => !busy.has(p.id)).map(p => ({ type: "solo", players: [p], matchCount: games.get(p.id)! }));
+                const res = pickNextMatch({
+                    type: "double", entities, rng, activePlayerCount: n, isBlockedPair: () => false, gamesOf: id => games.get(id)!,
+                    history: buildHistory(past.map(m => ({ ...m, finishedAt: m.finishedAt ?? clock + 1 }))),
+                });
+                if ("error" in res) throw new Error(res.error);
+                const m: PastMatch = { teamA: res.teamA.map(p => p.id), teamB: res.teamB.map(p => p.id), matchNo: r };
+                [...m.teamA, ...m.teamB].forEach(id => {
+                    if (r > n / 4) maxWait = Math.max(maxWait, clock - freeSince.get(id)!);
+                    games.set(id, games.get(id)! + 1);
+                });
+                past.push(m);
+                onCourt.push(m);
+            }
+            return { maxWait, games };
+        }
+
+        // Thresholds are ones the previous rules failed (12/1 court: 4, 20/1 court: 8, 16/2 courts: up to 7)
+        it("1 court: nobody waits longer than about one round, and counts stay within one game", () => {
+            for (const seed of [1, 2, 3, 4]) {
+                const { maxWait, games } = simCourts(12, 1, 40, seed);
+                expect(maxWait).toBeLessThanOrEqual(3);
+                const c = [...games.values()];
+                expect(Math.max(...c) - Math.min(...c)).toBeLessThanOrEqual(1);
+            }
+            expect(simCourts(20, 1, 40, 1).maxWait).toBeLessThanOrEqual(5);
+        });
+
+        it("2 courts, 16 players: the longest wait stays within 6 matches", () => {
+            for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) expect(simCourts(16, 2, 40, seed).maxWait).toBeLessThanOrEqual(6);
+        });
+
+        it("takes every least-played player when every group must include someone a game ahead (19,18,18,19,18)", () => {
+            const ps = [1, 2, 3, 4, 5].map(i => player(i, "N"));
+            const games = new Map([[1, 19], [2, 18], [3, 18], [4, 19], [5, 18]]);
+            // 3 has partnered each of the others three times (against people who have left: 6, 7),
+            // so partner variety alone would leave 3 out; nobody else has history, so the waiting line is neutral
+            const history: PastMatch[] = [];
+            for (const mate of [1, 2, 4, 5, 1, 2, 4, 5, 1, 2, 4, 5]) {
+                history.push({ teamA: [3, mate], teamB: [6, 7], matchNo: history.length + 1 });
+            }
+            const res = pickNextMatch({
+                type: "double", rng: seeded(1), isBlockedPair: () => false, gamesOf: id => games.get(id)!,
+                entities: ps.map(p => ({ type: "solo", players: [p], matchCount: games.get(p.id)! })),
+                history: buildHistory(history),
+            });
+            if ("error" in res) throw new Error(res.error);
+            const ids = [...res.teamA, ...res.teamB].map(p => p.id);
+            expect(ids).toEqual(expect.arrayContaining([2, 3, 5]));
+        });
+    });
 });

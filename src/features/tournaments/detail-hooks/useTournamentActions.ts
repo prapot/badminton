@@ -1,3 +1,4 @@
+import { lateJoinOffset } from "@/features/tournaments/utils/matchCounts";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Swal from "sweetalert2";
@@ -66,12 +67,8 @@ export function useTournamentActions({
                     }
                 });
 
-                const targetCount = Math.max(...activeCounts);
-                if (pastMatches < targetCount) {
-                    matchOffset = targetCount - pastMatches;
-                } else {
-                    matchOffset = 0;
-                }
+                // Start at the main group's level: play within the current round, without jumping the queue
+                matchOffset = lateJoinOffset(activeCounts, pastMatches);
             }
         }
 

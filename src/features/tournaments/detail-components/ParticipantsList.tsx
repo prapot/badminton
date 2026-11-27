@@ -1,3 +1,5 @@
+import { lateJoinOffset, returnFromPauseOffset } from "@/features/tournaments/utils/matchCounts";
+import type { RegisteredPlayer } from "@/features/tournaments/types";
 import React, { useState } from 'react';
 import Image from 'next/image';
 import { TournamentInfo, User } from '../types';
@@ -61,6 +63,21 @@ const ParticipantsList: React.FC<ParticipantsListProps> = ({
         onBlockChange: refreshInfo,
     });
 
+    // Coming back from a pause mid-session: start at the main group's level (same rule as the endless manager)
+    const comebackOffset = (player: RegisteredPlayer, isNowPaused: boolean) => {
+        if (isNowPaused || tournamentInfo.format !== "endless_mode" || tournamentInfo.tournament_status !== "ongoing") return {};
+        const offset = returnFromPauseOffset(tournamentInfo.players, apiMatches, pausedPlayerIds, player.id);
+        return offset !== (player.match_offset || 0) ? { match_offset: offset } : {};
+    };
+
+    // A guest added mid-session starts at the main group's level, same rule as a player joining (lateJoinOffset)
+    const guestOffset = () => {
+        if (tournamentInfo.format !== "endless_mode" || tournamentInfo.tournament_status !== "ongoing") return {};
+        const active = tournamentInfo.players.filter(p => !pausedPlayerIds.has(p.id)).map(p => playerMatchCounts[p.id] ?? 0);
+        const offset = lateJoinOffset(active, 0);
+        return offset > 0 ? { match_offset: offset } : {};
+    };
+
     const handleAddGuest = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!guestName.trim()) return;
@@ -74,7 +91,7 @@ const ParticipantsList: React.FC<ParticipantsListProps> = ({
             const res = await fetch(`${STRAPI_BASE_URL}/api/tournament-players`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${jwt}` },
-                body: JSON.stringify({ data: { tournament_id: tournamentId, guest_name: guestName.trim(), skill_level: skillLevel } })
+                body: JSON.stringify({ data: { tournament_id: tournamentId, guest_name: guestName.trim(), skill_level: skillLevel, ...guestOffset() } })
             });
             if (!res.ok) throw new Error("ไม่สามารถเพิ่มชื่อได้");
             setGuestName("");
@@ -146,7 +163,7 @@ const ParticipantsList: React.FC<ParticipantsListProps> = ({
             const res = await fetch(`${STRAPI_BASE_URL}/api/tournament-players/${player.tpDocumentId}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${jwt}` },
-                body: JSON.stringify({ data: { is_paused: isNowPaused } })
+                body: JSON.stringify({ data: { is_paused: isNowPaused, ...comebackOffset(player, isNowPaused) } })
             });
             const json = await res.json().catch(() => ({}));
             if (!res.ok) {

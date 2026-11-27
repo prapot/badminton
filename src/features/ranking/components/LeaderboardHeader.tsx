@@ -1,24 +1,54 @@
+import { ApiSeason } from "@/features/ranking/types";
+
 interface Props {
-    totalPlayers: number;
+    seasons: ApiSeason[];
+    selectedSeason: string;
+    onSeasonChange: (id: string) => void;
+    rankedCount: number;
+    lastUpdated: string | null;
+    onOpenGuide: () => void;
 }
 
-export function LeaderboardHeader({ totalPlayers }: Props) {
+function formatUpdated(iso: string): string {
+    return new Date(iso).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+export function LeaderboardHeader({ seasons, selectedSeason, onSeasonChange, rankedCount, lastUpdated, onOpenGuide }: Props) {
     return (
-        <div className="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#1a2236] to-[#0f1923] border border-white/10 p-8 sm:p-10">
-            <div className="absolute inset-0 pointer-events-none opacity-5">
-                <svg className="w-full h-full" viewBox="0 0 900 200" preserveAspectRatio="xMidYMid slice">
-                    <rect x="50" y="20" width="800" height="160" fill="none" stroke="#2ecc71" strokeWidth="2" />
-                    <line x1="450" y1="20" x2="450" y2="180" stroke="#2ecc71" strokeWidth="3" />
-                </svg>
-            </div>
-            <div className="absolute -top-4 -right-4 sm:top-4 sm:right-8 text-7xl sm:text-9xl opacity-10 select-none animate-pulse">🏆</div>
-            <div className="relative z-10">
-                <div className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-bold text-yellow-400 bg-yellow-400/10 px-3 py-1 rounded-full border border-yellow-400/20 mb-3 uppercase tracking-widest">
-                    <span>🏅</span> ตารางอันดับผู้เล่น
+        <header className="space-y-4">
+            <div className="flex items-start justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight">🏆 อันดับผู้เล่น</h1>
+                    <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                        {rankedCount} คนมีอันดับ
+                        {lastUpdated && <> · อัปเดต {formatUpdated(lastUpdated)}</>}
+                    </p>
                 </div>
-                <h1 className="text-3xl sm:text-5xl font-black text-white mb-2 tracking-tight">Leaderboard</h1>
-                <p className="text-slate-400 text-sm sm:text-base">อัปเดตล่าสุด: {new Date().toLocaleDateString("th-TH")} · {totalPlayers} ผู้เล่นทั้งหมด</p>
+                <button
+                    type="button"
+                    onClick={onOpenGuide}
+                    className="shrink-0 min-h-11 px-3 rounded-xl bg-white/5 border border-white/10 text-sm font-bold text-slate-300 hover:bg-white/10 transition-colors"
+                >
+                    ℹ️ ระบบแรงค์
+                </button>
             </div>
-        </div>
+
+            {seasons.length > 0 && (
+                <label className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-500 whitespace-nowrap">Season</span>
+                    <select
+                        value={selectedSeason}
+                        onChange={(e) => onSeasonChange(e.target.value)}
+                        className="flex-1 sm:flex-none sm:w-64 h-11 px-3 bg-white/5 border border-white/10 rounded-xl text-white text-sm focus:outline-none focus:ring-2 focus:ring-green-500/40 cursor-pointer"
+                    >
+                        {seasons.map((s) => (
+                            <option key={s.documentId} value={s.documentId} className="bg-[#0f1923]">
+                                {s.name}{s.is_active ? " (กำลังแข่ง)" : " (จบแล้ว)"}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
+        </header>
     );
 }

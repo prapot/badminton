@@ -247,9 +247,9 @@ export function useTournamentDraw({
         let matchesToCreate: DrawnPair[] = drawnPairs || [];
 
         const result = await Swal.fire({
-            title: isEndless ? "เริ่มโหมดไร้สิ้นสุด?" : "ยืนยันเริ่มการแข่งขัน?",
+            title: isEndless ? "เริ่มตีก๊วน?" : "ยืนยันเริ่มการแข่งขัน?",
             html: isEndless
-                ? `จะเริ่มรายการและเปลี่ยนสถานะเป็น <b>กำลังแข่ง</b><br/><span style="color:#6366f1;font-size:12px">คุณสามารถเริ่มจัดคู่แข่งขันได้จากเมนูจัดการคิว</span>`
+                ? `จะเริ่มรายการและเปลี่ยนสถานะเป็น <b>กำลังแข่ง</b><br/><span style="color:#6366f1;font-size:12px">สุ่มคู่ลงสนามได้จากการ์ด “สุ่มคู่ถัดไป”</span>`
                 : `จะสร้าง <b>${matchesToCreate.length} แมตช์</b> และเปลี่ยนสถานะเป็น <b>กำลังแข่ง</b><br/><span style="color:#ef4444;font-size:12px">ไม่สามารถย้อนกลับได้</span>`,
             icon: "warning",
             showCancelButton: true,

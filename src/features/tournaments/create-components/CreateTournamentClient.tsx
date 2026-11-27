@@ -144,7 +144,7 @@ export function CreateTournamentClient() {
                     <div className="flex items-start gap-3 rounded-xl border border-white/5 bg-black/20 px-3 py-2.5">
                         <span className="text-xl leading-none">♾️</span>
                         <div className="text-xs">
-                            <p className="font-semibold text-slate-200">หมุนเวียน (Endless Mode)</p>
+                            <p className="font-semibold text-slate-200">ตีก๊วน</p>
                             <p className="mt-0.5 text-slate-400">สุ่มจับคู่ทีละเกม เฉลี่ยให้ทุกคนได้เล่นเท่า ๆ กัน</p>
                             <p className="mt-1 text-[11px] text-slate-500">{comingSoon.join(" · ")} — เร็ว ๆ นี้</p>
                         </div>

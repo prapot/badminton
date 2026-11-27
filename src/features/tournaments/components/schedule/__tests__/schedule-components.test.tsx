@@ -34,6 +34,13 @@ describe("ScheduleRow", () => {
         expect(screen.getByText("🏆 Ranking")).toBeInTheDocument();
     });
 
+    it("shows the status on every row", () => {
+        const { rerender } = render(<ScheduleRow t={base} baseUrl="" />);
+        expect(screen.getByText("รอเริ่ม")).toBeInTheDocument();
+        rerender(<ScheduleRow t={{ ...base, tournament_status: "completed" }} baseUrl="" />);
+        expect(screen.getByText("จบแล้ว")).toBeInTheDocument();
+    });
+
     it("puts the join button beside the link, not inside it", () => {
         const onJoin = vi.fn();
         render(<ScheduleRow t={base} baseUrl="" canJoin onJoin={onJoin} />);
@@ -52,7 +59,7 @@ describe("ScheduleRow", () => {
         render(<ScheduleRow t={{ ...base, tournament_status: "ongoing", joined: true }} baseUrl="" />);
         expect(screen.getByText("ลงชื่อแล้ว")).toBeInTheDocument();
         expect(screen.getByText("เข้าสนาม")).toBeInTheDocument();
-        expect(screen.getByLabelText("กำลังแข่ง")).toBeInTheDocument();
+        expect(screen.getByText("● กำลังแข่ง")).toBeInTheDocument();
     });
 });
 

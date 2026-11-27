@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { cn } from "@/shared/utils/utils";
 import { UserAvatar } from "@/features/home/components/UserAvatar";
+import { TournamentStatusBadge } from "@/features/home/components/TournamentStatusBadge";
 import type { ScheduleTournamentView } from "@/features/tournaments/utils/schedule";
 
 const modeCfg: Record<string, { label: string; cls: string }> = {
@@ -61,7 +62,6 @@ export function ScheduleRow({
             >
                 <div className="min-w-0 flex-1">
                     <div className="flex min-w-0 items-center gap-2">
-                        {live && <span aria-label="กำลังแข่ง" className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-green-400" />}
                         <p className="truncate text-base font-bold text-white">{t.name || "ไม่มีชื่อ"}</p>
                         {t.joined && (
                             <span className="shrink-0 rounded-md bg-amber-400 px-1.5 py-px text-[11px] font-black text-slate-900">
@@ -70,6 +70,7 @@ export function ScheduleRow({
                         )}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
+                        <TournamentStatusBadge status={t.tournament_status} />
                         {dateText && (
                             <>
                                 <span className="font-semibold text-slate-300">{dateText}</span>

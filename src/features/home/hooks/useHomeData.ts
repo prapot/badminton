@@ -33,7 +33,7 @@ const TOURNAMENT_FIELDS =
     "&populate[user_created][fields][0]=username" +
     "&populate[user_created][populate][picture][fields][0]=url";
 
-export function toView(t: HomeTournament, userId: number | undefined): HomeTournamentView {
+export function toView<T extends HomeTournament>(t: T, userId: number | undefined): T & HomeTournamentView {
     const players = t.tournament_players ?? [];
     return {
         ...t,

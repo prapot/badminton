@@ -3,26 +3,6 @@ export type PlayerType = "single" | "double";
 export type TournamentFormat = "round_robin" | "knockout" | "americano" | "endless_mode";
 export type TournamentMode = "ranking" | "casual" | "party";
 
-export interface ListTournament {
-    id: number;
-    documentId: string;
-    name: string;
-    type: PlayerType;
-    format: TournamentFormat;
-    tournament_status: TournamentStatus;
-    startDate: string;
-    createdAt: string;
-    playerCount: number;
-    isJoined: boolean;
-    mode: TournamentMode;
-    user_created?: {
-        id: number;
-        username: string;
-        nickname?: string;
-        picture?: { url: string } | null;
-    } | null;
-}
-
 export interface User {
     id: number;
     username?: string;
@@ -141,13 +121,6 @@ export interface DrawnPair {
     teamA: RegisteredPlayer[];
     teamB: RegisteredPlayer[] | null;
     servingSide?: "A" | "B";
-}
-
-export interface PaginationMeta {
-    page: number;
-    pageSize: number;
-    pageCount: number;
-    total: number;
 }
 
 export interface BlockedPartnerPlayer {

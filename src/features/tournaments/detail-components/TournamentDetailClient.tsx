@@ -331,6 +331,7 @@ export function TournamentDetailClient({ id }: { id: string }) {
                                     jwt={jwt!}
                                     STRAPI_BASE_URL={STRAPI_BASE_URL}
                                     refreshInfo={refreshInfo}
+                                    fetchMatches={fetchMatches}
                                     showToast={showToast}
                                     pausedPlayerIds={pausedPlayerIds}
                                     setPausedPlayerIds={setPausedPlayerIds}

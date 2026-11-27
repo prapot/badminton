@@ -12,7 +12,7 @@ describe("useTournamentData", () => {
     beforeEach(() => {
         pending = [];
         vi.stubGlobal("fetch", vi.fn((url: string) => new Promise((resolve) => {
-            pending.push({ url, resolve: (body) => resolve({ json: () => Promise.resolve(body) }) });
+            pending.push({ url, resolve: (body) => resolve({ ok: true, json: () => Promise.resolve(body) }) });
         })));
     });
     afterEach(() => {
@@ -27,7 +27,7 @@ describe("useTournamentData", () => {
         await act(async () => pending[0].resolve(tournament));
         await waitFor(() => expect(result.current.tournamentInfo).not.toBeNull());
 
-        let older!: Promise<void>, newer!: Promise<void>;
+        let older!: Promise<unknown>, newer!: Promise<unknown>;
         act(() => {
             older = result.current.fetchMatches();   // e.g. polling, started before the match was created
             newer = result.current.fetchMatches();   // refresh after creating the match
@@ -51,7 +51,7 @@ describe("useTournamentData", () => {
             data: { ...tournament.data, tournament_players: [{ id: 1, is_paused, user: { id: 7, username: "a", email: "" } }] },
         });
 
-        let older!: Promise<void>, newer!: Promise<void>;
+        let older!: Promise<unknown>, newer!: Promise<unknown>;
         act(() => {
             older = result.current.refreshInfo();
             newer = result.current.refreshInfo();
@@ -64,5 +64,32 @@ describe("useTournamentData", () => {
         // Only the newer refresh goes on to fetch matches
         expect(matchesRequests()).toHaveLength(1);
         await act(async () => { matchesRequests()[0].resolve({ data: [] }); await newer; });
+    });
+
+    it("fetches every page of matches", async () => {
+        const { result } = renderHook(() => useTournamentData("t1", "jwt"));
+        await act(async () => pending[0].resolve(tournament));
+        await waitFor(() => expect(result.current.tournamentInfo).not.toBeNull());
+
+        let p!: Promise<unknown>;
+        act(() => { p = result.current.fetchMatches(); });
+        await act(async () => {
+            matchesRequests()[0].resolve({ data: [{ id: 1 }], meta: { pagination: { pageCount: 2 } } });
+            await waitFor(() => expect(matchesRequests()).toHaveLength(2));
+            matchesRequests()[1].resolve({ data: [{ id: 2 }], meta: { pagination: { pageCount: 2 } } });
+            await p;
+        });
+        expect(result.current.apiMatches).toEqual([{ id: 1 }, { id: 2 }]);
+    });
+
+    it("exposes an error and keeps old data when a request fails", async () => {
+        const { result } = renderHook(() => useTournamentData("t1", "jwt"));
+        await act(async () => pending[0].resolve(tournament));
+        await waitFor(() => expect(result.current.tournamentInfo).not.toBeNull());
+
+        vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({}) })));
+        await act(async () => { await result.current.fetchMatches(); });
+        expect(result.current.error).toBe("HTTP 401");
+        expect(result.current.tournamentInfo).not.toBeNull();
     });
 });

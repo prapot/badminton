@@ -53,7 +53,7 @@ describe('useEndlessModeManager', () => {
     const { result } = renderHook(() => useEndlessModeManager(defaultProps));
 
     await act(async () => {
-      result.current.calculateNextMatch();
+      await result.current.calculateNextMatch();
     });
 
     // A double match requires 4 players total (2 per team)
@@ -68,6 +68,24 @@ describe('useEndlessModeManager', () => {
     ];
     const uniquePlayers = new Set(matchPlayers);
     expect(uniquePlayers.size).toBe(4);
+  });
+
+  it('draws from freshly fetched matches, not the stale local copy', async () => {
+    // Local state says everyone is free, but another device just sent players 1-4 to court
+    const liveMatch = {
+      id: 1, match_no: 1, match_status: 'live',
+      team_a_id: { team_players: [{ user_id: { id: 1 } }, { user_id: { id: 2 } }] },
+      team_b_id: { team_players: [{ user_id: { id: 3 } }, { user_id: { id: 4 } }] },
+    };
+    const fetchMatches = vi.fn().mockResolvedValue([liveMatch]);
+    const { result } = renderHook(() => useEndlessModeManager({ ...defaultProps, fetchMatches } as never));
+
+    await act(async () => {
+      await result.current.calculateNextMatch();
+    });
+
+    expect(fetchMatches).toHaveBeenCalledTimes(1);
+    expect(result.current.previewMatch).toBeNull(); // only player 5 is actually free
   });
 
   it('handles toggling pause for a player', async () => {

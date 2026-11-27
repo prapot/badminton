@@ -23,6 +23,8 @@ export interface UseEndlessModeManagerProps {
     jwt: string;
     STRAPI_BASE_URL: string;
     refreshInfo: () => any;
+    /** Fetch the latest matches and return them (null on failure). Used to draw from fresh data. */
+    fetchMatches?: () => Promise<ApiMatch[] | null>;
     showToast: (msg: string, type?: "success" | "error") => void;
     pausedPlayerIds: Set<number>;
     setPausedPlayerIds: React.Dispatch<React.SetStateAction<Set<number>>>;
@@ -42,6 +44,7 @@ export function useEndlessModeManager({
     jwt,
     STRAPI_BASE_URL,
     refreshInfo,
+    fetchMatches,
     showToast,
     pausedPlayerIds,
     setPausedPlayerIds,
@@ -78,7 +81,7 @@ export function useEndlessModeManager({
     // ── Compute busy & match counts ───────────────────────────────────────
     const getUnifiedPlayerId = (tp: any) => tp.user_id?.id || (tp.guest_name ? players.find(p => p.guest_name === tp.guest_name)?.id : null);
 
-    const { busyPlayerIds, actualPlayerCounts, effectivePlayerCounts, lastMatchPlayed } = useMemo(() => {
+    const computeMatchStats = (matches: ApiMatch[]) => {
         const actualCounts = new Map<number, number>();
         const busy = new Set<number>();
         const lastPlayed = new Map<number, number>();
@@ -88,7 +91,7 @@ export function useEndlessModeManager({
             lastPlayed.set(p.id, -1);
         });
 
-        apiMatches.forEach(m => {
+        matches.forEach(m => {
             if (m.match_status === "cancelled") return;
             const pids = [
                 ...(m.team_a_id?.team_players?.map(getUnifiedPlayerId) || []),
@@ -125,7 +128,16 @@ export function useEndlessModeManager({
         }
 
         return { busyPlayerIds: busy, actualPlayerCounts: actualCounts, effectivePlayerCounts: effectiveCounts, lastMatchPlayed: lastPlayed };
-    }, [players, apiMatches]);
+    };
+
+    const { busyPlayerIds, actualPlayerCounts, effectivePlayerCounts, lastMatchPlayed } = useMemo(
+        () => computeMatchStats(apiMatches),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [players, apiMatches]
+    );
+
+    const busyPlayerIdsNow = busyPlayerIds;
+    const effectivePlayerCountsNow = effectivePlayerCounts;
 
     const availablePlayers = useMemo(
         () => players.filter(p => !busyPlayerIds.has(p.id) && !pausedPlayerIds.has(p.id) && !optimisticBusy.has(p.id)),
@@ -319,7 +331,14 @@ export function useEndlessModeManager({
     const getSkillScore = skillScore;
 
     // ── FRONTEND MATCHMAKING (Maximum Fairness Engine) ──────────────────────
-    const calculateNextMatch = () => {
+    const calculateNextMatch = async () => {
+        // Draw from the latest matches, not the (possibly stale) local copy — otherwise players who were
+        // just sent to court from another device get drawn and the server rejects the match.
+        const freshMatches = fetchMatches ? await fetchMatches() : null;
+        const matches = freshMatches ?? apiMatches;
+        const { busyPlayerIds, effectivePlayerCounts } = freshMatches ? computeMatchStats(freshMatches) : { busyPlayerIds: busyPlayerIdsNow, effectivePlayerCounts: effectivePlayerCountsNow };
+        const availablePlayers = players.filter(p => !busyPlayerIds.has(p.id) && !pausedPlayerIds.has(p.id) && !optimisticBusy.has(p.id));
+
         const requiredCount = tournamentType === "double" ? 4 : 2;
         if (availablePlayers.length < requiredCount) {
             showToast(`ผู้เล่นไม่พอ (ต้องการ ${requiredCount} คน)`, "error");
@@ -351,7 +370,7 @@ export function useEndlessModeManager({
 
         // 2. Pick: lowest play-count tier, then "meet new people" + "close game" (see endlessMatchmaking.ts)
         const history = buildHistory(
-            apiMatches
+            matches
                 .filter(m => m.match_status !== "cancelled")
                 .map(m => ({
                     teamA: (m.team_a_id?.team_players.map(getUnifiedPlayerId).filter(Boolean) || []) as number[],

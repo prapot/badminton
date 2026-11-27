@@ -4,6 +4,68 @@ import { getPusher } from "@/shared/realtime/pusherClient";
 
 const STRAPI_BASE_URL = process.env.NEXT_PUBLIC_STRAPI_BASE_URL || "http://localhost:1337";
 
+const MATCH_PAGE_SIZE = 100;
+
+const PLAYER_POPULATE =
+    "populate[tournament_players][populate][user][populate][picture][fields][0]=url&populate[tournament_players][populate][user][populate][rankings][filters][season][is_active][$eq]=true";
+const TEAM_PLAYER_POPULATE = (team: "team_a_id" | "team_b_id") =>
+    `populate[${team}][populate][team_players][populate][user_id][populate][rankings][filters][season][is_active][$eq]=true&populate[${team}][populate][team_players][populate][user_id][populate][picture][fields][0]=url`;
+
+const TOURNAMENT_URL = (id: string) =>
+    `${STRAPI_BASE_URL}/api/tournaments/${id}?${PLAYER_POPULATE}&populate[user_created][populate][picture][fields][0]=url&populate[user_created][populate][rankings][filters][season][is_active][$eq]=true`;
+
+const MATCHES_URL = (id: string, sortOrder: "asc" | "desc", page: number) =>
+    `${STRAPI_BASE_URL}/api/matches?filters[tournament_id][documentId][$eq]=${id}&${TEAM_PLAYER_POPULATE("team_a_id")}&${TEAM_PLAYER_POPULATE("team_b_id")}&populate[match_histories][populate][users][fields]=*&populate[team_winner][fields][0]=id&populate[team_winner][fields][1]=documentId&sort=match_no:${sortOrder}&pagination[page]=${page}&pagination[pageSize]=${MATCH_PAGE_SIZE}`;
+
+async function getJson(url: string, token: string) {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+}
+
+type TournamentPlayerRow = { documentId?: string; id?: number | string; is_paused?: boolean; match_offset?: number; guest_name?: string; skill_level?: string; user?: Omit<RegisteredPlayer, "tpDocumentId" | "is_paused" | "match_offset" | "skill_level"> };
+
+// Map the raw Strapi tournament payload to the shape the UI uses
+function mapPlayers(rows: TournamentPlayerRow[]): RegisteredPlayer[] {
+    const seen = new Set<number>();
+    const out: RegisteredPlayer[] = [];
+    for (const tp of rows) {
+        const base = {
+            tpDocumentId: String(tp.documentId || tp.id || ""),
+            is_paused: tp.is_paused || false,
+            match_offset: tp.match_offset || 0,
+            skill_level: tp.skill_level,
+        };
+        if (tp.user) {
+            if (seen.has(tp.user.id)) continue;
+            seen.add(tp.user.id);
+            out.push({ ...tp.user, ...base });
+        } else if (tp.guest_name) {
+            // Stable fake id derived from the row, so refetches don't reshuffle guests
+            const fauxId = -(Number(tp.id) || hashString(base.tpDocumentId));
+            out.push({ id: fauxId, username: tp.guest_name, email: "", ...base, is_guest: true, guest_name: tp.guest_name });
+        }
+    }
+    return out;
+}
+
+function hashString(str: string): number {
+    let h = 0;
+    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+    return Math.abs(h) || 1;
+}
+
+function mapTournamentFields(data: any) {
+    return {
+        startDate: data.startDate,
+        mode: data.mode,
+        players: mapPlayers(data.tournament_players ?? []),
+        permanent_teams: data.permanent_teams || [],
+        blocked_partners: data.blocked_partners || [],
+        user_created: data.user_created ? { id: data.user_created.id || data.user_created } : (data.user_id ? { id: data.user_id } : null),
+    };
+}
+
 export function useTournamentData(id: string, jwt: string | null) {
     const [tournamentInfo, setTournamentInfo] = useState<TournamentInfo | null>(null);
     const [apiMatches, setApiMatches] = useState<ApiMatch[]>([]);
@@ -15,64 +77,56 @@ export function useTournamentData(id: string, jwt: string | null) {
     const matchesRequestSeq = useRef(0);
     const infoRequestSeq = useRef(0);
 
-    const fetchMatches = (token = jwt, formatArg?: string) => {
-        if (!token || !id) return Promise.resolve();
+    const [error, setError] = useState<string | null>(null);
+
+    // Fetch every page — endless tournaments can exceed one page, and match counts depend on all matches
+    const fetchMatches = async (token = jwt, formatArg?: string): Promise<ApiMatch[] | null> => {
+        if (!token || !id) return null;
         const seq = ++matchesRequestSeq.current;
         const fmt = formatArg || tournamentInfo?.format;
         const sortOrder = fmt === "endless_mode" ? "desc" : "asc";
-        return fetch(
-            `${STRAPI_BASE_URL}/api/matches?filters[tournament_id][documentId][$eq]=${id}&populate[team_a_id][populate][team_players][populate][user_id][populate][rankings][filters][season][is_active][$eq]=true&populate[team_a_id][populate][team_players][populate][user_id][populate][picture][fields][0]=url&populate[team_b_id][populate][team_players][populate][user_id][populate][rankings][filters][season][is_active][$eq]=true&populate[team_b_id][populate][team_players][populate][user_id][populate][picture][fields][0]=url&populate[match_histories][populate][users][fields]=*&populate[team_winner][fields][0]=id&populate[team_winner][fields][1]=documentId&sort=match_no:${sortOrder}&pagination[pageSize]=100`,
-            { headers: { Authorization: `Bearer ${token}` } }
-        )
-            .then((r) => r.json())
-            .then((json) => {
-                if (seq !== matchesRequestSeq.current) return;
-                setApiMatches(json.data ?? []);
-            })
-            .catch(() => { /* silent */ });
+        try {
+            const first = await getJson(MATCHES_URL(id, sortOrder, 1), token);
+            const pageCount: number = first.meta?.pagination?.pageCount ?? 1;
+            const rest = await Promise.all(
+                Array.from({ length: Math.max(0, pageCount - 1) }, (_, i) => getJson(MATCHES_URL(id, sortOrder, i + 2), token))
+            );
+            const all: ApiMatch[] = [first, ...rest].flatMap((j) => j.data ?? []);
+            if (seq === matchesRequestSeq.current) {
+                setApiMatches(all);
+                setError(null);
+            }
+            return all;
+        } catch (e) {
+            if (seq === matchesRequestSeq.current) setError(e instanceof Error ? e.message : "fetch failed");
+            return null;
+        }
     };
 
     useEffect(() => {
         if (!jwt || !id) return;
-        fetch(
-            `${STRAPI_BASE_URL}/api/tournaments/${id}?populate[tournament_players][populate][user][populate][picture][fields][0]=url&populate[tournament_players][populate][user][populate][rankings][filters][season][is_active][$eq]=true&populate[user_created][populate][picture][fields][0]=url&populate[user_created][populate][rankings][filters][season][is_active][$eq]=true`,
-            { headers: { Authorization: `Bearer ${jwt}` } }
-        )
-            .then((r) => r.json())
+        const seq = ++infoRequestSeq.current;
+        getJson(TOURNAMENT_URL(id), jwt)
             .then((json) => {
+                if (seq !== infoRequestSeq.current) return;
                 const data = json.data ?? json;
-                const tpArr: Array<{ documentId?: string; id?: number | string; is_paused?: boolean; match_offset?: number; guest_name?: string; skill_level?: string; user?: Omit<RegisteredPlayer, "tpDocumentId" | "is_paused" | "match_offset" | "skill_level"> }> = data.tournament_players ?? [];
+                const f = mapTournamentFields(data);
                 setTournamentInfo({
                     name: data.name ?? "",
                     tournament_status: data.tournament_status ?? "upcoming",
                     type: data.type ?? "single",
                     format: data.format ?? "endless_mode",
-                    startDate: data.startDate ?? "",
-                    mode: data.mode ?? "ranking",
-                    players: tpArr
-                        .filter((tp) => !!tp.user || !!tp.guest_name)
-                        .reduce((acc, current) => {
-                            if (current.user) {
-                                const x = acc.find(item => item.id === current.user!.id);
-                                if (!x) {
-                                    return acc.concat([{ ...current.user!, tpDocumentId: String(current.documentId || current.id || ""), is_paused: current.is_paused || false, match_offset: current.match_offset || 0, skill_level: current.skill_level }]);
-                                }
-                            } else if (current.guest_name) {
-                                const fauxId = -(Number(current.id) || Math.floor(Math.random() * 10000));
-                                return acc.concat([{ id: fauxId, username: current.guest_name, email: "", tpDocumentId: String(current.documentId || current.id || ""), is_paused: current.is_paused || false, match_offset: current.match_offset || 0, is_guest: true, guest_name: current.guest_name, skill_level: current.skill_level }]);
-                            }
-                            return acc;
-                        }, [] as RegisteredPlayer[]),
-                    permanent_teams: data.permanent_teams || [],
-                    blocked_partners: data.blocked_partners || [],
-                    user_created: data.user_created ? { id: data.user_created.id || data.user_created } : (data.user_id ? { id: data.user_id } : null),
+                    ...f,
+                    startDate: f.startDate ?? "",
+                    mode: f.mode ?? "ranking",
                 });
+                setError(null);
             })
-            .catch(() => { /* silent */ });
+            .catch((e) => setError(e instanceof Error ? e.message : "fetch failed"));
     }, [jwt, id]);
 
     // Keep the latest fetchers for the realtime/polling callbacks below
-    const fetchersRef = useRef({ refreshInfo: () => Promise.resolve(), fetchMatches: () => Promise.resolve() });
+    const fetchersRef = useRef<{ refreshInfo: () => Promise<unknown>; fetchMatches: () => Promise<unknown> }>({ refreshInfo: () => Promise.resolve(), fetchMatches: () => Promise.resolve() });
 
     // Realtime: backend pushes `tournament-<id>:changed` on every match/player/tournament change.
     // `scope: "matches"` → refetch only matches; anything else → tournament + matches.
@@ -171,45 +225,26 @@ export function useTournamentData(id: string, jwt: string | null) {
         };
     }, [tournamentInfo?.tournament_status, realtimeConnected]);
 
-    const refreshInfo = () => {
-        if (!jwt || !id) return Promise.resolve();
+    const refreshInfo = async () => {
+        if (!jwt || !id) return;
         const seq = ++infoRequestSeq.current;
-        return fetch(
-            `${STRAPI_BASE_URL}/api/tournaments/${id}?populate[tournament_players][populate][user][populate][picture][fields][0]=url&populate[tournament_players][populate][user][populate][rankings][filters][season][is_active][$eq]=true&populate[user_created][populate][picture][fields][0]=url&populate[user_created][populate][rankings][filters][season][is_active][$eq]=true`,
-            { headers: { Authorization: `Bearer ${jwt}` } }
-        )
-            .then((r) => r.json())
-            .then((json) => {
-                // A newer refresh is in flight; it will update the info and the matches
-                if (seq !== infoRequestSeq.current) return;
-                const data = json.data ?? json;
-                const tpArr: Array<{ documentId?: string; id?: number | string; is_paused?: boolean; match_offset?: number; guest_name?: string; skill_level?: string; user?: Omit<RegisteredPlayer, "tpDocumentId" | "is_paused" | "match_offset" | "skill_level"> }> = data.tournament_players ?? [];
-                setTournamentInfo((prev) => prev ? {
-                    ...prev,
-                    startDate: data.startDate ?? prev.startDate,
-                    mode: data.mode ?? prev.mode,
-                    players: tpArr
-                        .filter((tp) => !!tp.user || !!tp.guest_name)
-                        .reduce((acc, current) => {
-                            if (current.user) {
-                                const x = acc.find(item => item.id === current.user!.id);
-                                if (!x) {
-                                    return acc.concat([{ ...current.user!, tpDocumentId: String(current.documentId || current.id || ""), is_paused: current.is_paused || false, match_offset: current.match_offset || 0, skill_level: current.skill_level }]);
-                                }
-                            } else if (current.guest_name) {
-                                const fauxId = -(Number(current.id) || Math.floor(Math.random() * 10000));
-                                return acc.concat([{ id: fauxId, username: current.guest_name, email: "", tpDocumentId: String(current.documentId || current.id || ""), is_paused: current.is_paused || false, match_offset: current.match_offset || 0, is_guest: true, guest_name: current.guest_name, skill_level: current.skill_level }]);
-                            }
-                            return acc;
-                        }, [] as RegisteredPlayer[]),
-                    permanent_teams: data.permanent_teams || [],
-                    blocked_partners: data.blocked_partners || [],
-                    user_created: data.user_created ? { id: data.user_created.id || data.user_created } : (data.user_id ? { id: data.user_id } : null),
-                } : null);
-                // Also refresh matches correctly
-                return fetchMatches(jwt, data.format);
-            })
-            .catch(() => { /* silent */ });
+        try {
+            const json = await getJson(TOURNAMENT_URL(id), jwt);
+            // A newer refresh is in flight; it will update the info and the matches
+            if (seq !== infoRequestSeq.current) return;
+            const data = json.data ?? json;
+            const f = mapTournamentFields(data);
+            setTournamentInfo((prev) => prev ? {
+                ...prev,
+                ...f,
+                startDate: f.startDate ?? prev.startDate,
+                mode: f.mode ?? prev.mode,
+            } : null);
+            // Also refresh matches correctly
+            await fetchMatches(jwt, data.format);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "fetch failed");
+        }
     };
 
     useEffect(() => {
@@ -277,6 +312,6 @@ export function useTournamentData(id: string, jwt: string | null) {
         apiMatches,
         playerMatchCounts,
         pausedPlayerIds, setPausedPlayerIds,
-        fetchMatches, refreshInfo
+        fetchMatches, refreshInfo, error
     };
 }

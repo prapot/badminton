@@ -16,7 +16,9 @@ import FullScoreEditorModal from "./FullScoreEditorModal";
 import TournamentHeader from "./TournamentHeader";
 import ParticipantsList from "./ParticipantsList";
 import DrawSection from "./DrawSection";
-import MatchSchedule from "./MatchSchedule";
+import MatchBoard from "./MatchBoard";
+import MyMatchCard from "./MyMatchCard";
+import { canEditMatchScore, findMyActiveMatch } from "../utils/matchView";
 import QRInviteModal from "./QRInviteModal";
 import KnockoutManager from "./KnockoutManager";
 import EndlessModeManager from "./EndlessModeManager";
@@ -87,10 +89,11 @@ export function TournamentDetailClient({ id }: { id: string }) {
     });
 
     const {
-        scoreEditing, setScoreEditing,
+        scoreEditing, setScoreEditing, openScoreEditor,
         scoreA, setScoreA,
         scoreB, setScoreB,
         savingScore,
+        cancelMatch,
         handleCancelMatch, handleSaveScore
     } = useTournamentScoring({
         id, jwt, tournamentInfo, setTournamentInfo, apiMatches, refreshInfo, showToast
@@ -99,12 +102,8 @@ export function TournamentDetailClient({ id }: { id: string }) {
     if (!user) return null;
 
     const totalEffectiveMatches = apiMatches.filter(m => m.match_status !== "cancelled").length;
-    const pct = totalEffectiveMatches > 0
-        ? Math.round((apiMatches.filter(m => m.match_status === "done").length / totalEffectiveMatches) * 100)
-        : 0;
     const done = apiMatches.filter(m => m.match_status === "done").length;
     const total = totalEffectiveMatches;
-    const cancelled = apiMatches.filter(m => m.match_status === "cancelled").length;
 
     const isOwner = !!user?.id && Number(tournamentInfo?.user_created?.id) === Number(user?.id);
     const useTabs = !!tournamentInfo && tournamentInfo.tournament_status !== "upcoming";
@@ -118,6 +117,14 @@ export function TournamentDetailClient({ id }: { id: string }) {
         m.match_status !== "done" && m.match_status !== "cancelled" &&
         [m.team_a_id, m.team_b_id].some(t => t?.team_players?.some(tp => tp.user_id?.id === user?.id))
     ).length;
+    const isOngoing = tournamentInfo?.tournament_status === "ongoing";
+    // My match goes to the top of the page with the score entered on the card
+    const myActiveMatch = isOngoing ? findMyActiveMatch(apiMatches, user.id) : null;
+    // Only players in the match and the organizer may score it (the backend enforces the same rule)
+    const openScoreIfAllowed = (m: Parameters<typeof openScoreEditor>[0]) => {
+        if (canEditMatchScore(m, user.id, isOwner)) openScoreEditor(m);
+        else showToast("เฉพาะผู้เล่นในแมตช์นี้หรือผู้จัดเท่านั้นที่บันทึกผลได้", "error");
+    };
 
     return (
         <div className="min-h-screen bg-[#0f1923] text-slate-100 font-sans selection:bg-[#2ecc71]/30">
@@ -138,6 +145,7 @@ export function TournamentDetailClient({ id }: { id: string }) {
                     savingScore={savingScore}
                     tournamentInfo={tournamentInfo}
                     STRAPI_BASE_URL={STRAPI_BASE_URL}
+                    userId={user?.id}
                 />
             )}
 
@@ -208,15 +216,15 @@ export function TournamentDetailClient({ id }: { id: string }) {
                 ) : (
                     <>
                         <TournamentHeader
-                            id={id as string}
                             tournamentInfo={tournamentInfo}
-                            user={user}
-                            setShowQR={setShowQR}
-                            setConfirmDelete={setConfirmDelete}
-                            pct={pct}
+                            isOwner={isOwner}
                             done={done}
                             total={total}
-                            cancelled={cancelled}
+                            busy={starting}
+                            onInvite={() => setShowQR(true)}
+                            onRefresh={() => { refreshInfo(); }}
+                            onFinish={handleFinishTournament}
+                            onDelete={() => setConfirmDelete(true)}
                         />
 
                         {canJoin && !isJoined && (
@@ -264,6 +272,20 @@ export function TournamentDetailClient({ id }: { id: string }) {
                                     ))}
                                 </div>
                             </div>
+                        )}
+
+                        {show("matches") && myActiveMatch && (
+                            <MyMatchCard
+                                key={myActiveMatch.id}
+                                match={myActiveMatch}
+                                roster={tournamentInfo.players}
+                                userId={user.id}
+                                strapiBase={STRAPI_BASE_URL}
+                                showRank={tournamentInfo.mode === "ranking"}
+                                saving={savingScore}
+                                onOpenScore={openScoreIfAllowed}
+                                onCancel={cancelMatch}
+                            />
                         )}
 
                         {tournamentInfo && (
@@ -322,6 +344,7 @@ export function TournamentDetailClient({ id }: { id: string }) {
                         {show("matches") && tournamentInfo?.tournament_status === "ongoing" &&
                             tournamentInfo?.format === "endless_mode" && (
                                 <EndlessModeManager
+                                    showMyStatus={isJoined && !myActiveMatch}
                                     tournamentId={id as string}
                                     tournamentType={tournamentInfo.type as "single" | "double"}
                                     players={tournamentInfo.players}
@@ -352,25 +375,21 @@ export function TournamentDetailClient({ id }: { id: string }) {
                                 refreshInfo={refreshInfo}
                                 showToast={showToast}
                                 userId={user?.id}
-                                setScoreEditing={setScoreEditing}
+                                setScoreEditing={openScoreIfAllowed}
                                 setScoreA={setScoreA}
                                 setScoreB={setScoreB}
                             />
                         )}
 
-                        {show("matches") && tournamentInfo && tournamentInfo.format !== "knockout" && (
-                            <MatchSchedule
+                        {show("matches") && tournamentInfo.format !== "knockout" && tournamentInfo.tournament_status !== "upcoming" && (
+                            <MatchBoard
                                 tournamentInfo={tournamentInfo}
-                                user={user}
-                                apiMatches={apiMatches}
-                                fetchMatches={fetchMatches}
-                                handleFinishTournament={handleFinishTournament}
-                                starting={starting}
-                                setScoreEditing={setScoreEditing}
-                                setScoreA={setScoreA}
-                                setScoreB={setScoreB}
-                                STRAPI_BASE_URL={STRAPI_BASE_URL}
+                                matches={apiMatches}
+                                userId={user.id}
                                 isOwner={isOwner}
+                                strapiBase={STRAPI_BASE_URL}
+                                excludeMatchId={myActiveMatch?.id}
+                                onOpenScore={openScoreIfAllowed}
                             />
                         )}
 

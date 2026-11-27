@@ -1,7 +1,7 @@
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import { useEndlessModeManager } from '../useEndlessModeManager';
 import { RegisteredPlayer } from '../../types';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 // Mock Swal
 vi.mock('sweetalert2', () => ({
@@ -38,6 +38,11 @@ describe('useEndlessModeManager', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // useLastKnownSkills looks up levels from other tournaments; no network in tests
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: false, json: async () => ({}) })));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('initializes with correct default state', () => {
@@ -128,6 +133,17 @@ describe('useEndlessModeManager', () => {
     } finally {
       random.mockRestore();
     }
+  });
+
+  it('lists players with no skill level, and drops those whose level is known from another tournament', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
+      ok: true,
+      json: async () => ({ data: [{ skill_level: 'S', user: { id: 1 } }, { skill_level: 'BG', user: { id: 2 } }] }),
+    })));
+    const { result } = renderHook(() => useEndlessModeManager(defaultProps));
+    await waitFor(() => expect(result.current.missingSkillPlayers.map(p => p.id)).toEqual([3, 4, 5]));
+    const url = String((fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][0]);
+    expect(decodeURIComponent(url)).toContain('filters[user][id][$in][0]=1');
   });
 
   it('handles toggling pause for a player', async () => {

@@ -4,6 +4,9 @@ import Swal from "sweetalert2";
 import { RegisteredPlayer, ApiMatch } from "../types";
 import { countPlayerMatches, liftToMainGroup, matchPlayerIds, resolveMatchPlayerId, returnFromPauseOffset } from "../utils/matchCounts";
 import { buildHistory, pickNextMatch, pairingKey, skillScore, Entity } from "../utils/endlessMatchmaking";
+import { playersMissingSkill, withSkillFallback } from "../utils/skillFallback";
+import { promptSkillLevel } from "../utils/skillPrompt";
+import { useLastKnownSkills } from "./useLastKnownSkills";
 
 export type PairingMode = "auto" | "manual" | "team";
 
@@ -78,6 +81,35 @@ export function useEndlessModeManager({
     const [editingTeamId, setEditingTeamId] = useState<string | null>(null); // team being edited
 
     const playersPerTeam = tournamentType === "double" ? 2 : 1;
+
+    // ── Skill levels for balancing ─────────────────────────────────────────
+    // No level in this tournament → their latest level from another one; still none → counted as N (and listed)
+    const lastKnownSkills = useLastKnownSkills(players, jwt, STRAPI_BASE_URL);
+    const missingSkillPlayers = useMemo(
+        () => playersMissingSkill(players.filter(p => !pausedPlayerIds.has(p.id)), lastKnownSkills),
+        [players, pausedPlayerIds, lastKnownSkills]
+    );
+
+    const handleSetSkill = async (player: RegisteredPlayer) => {
+        if (!player.tpDocumentId) return;
+        const level = await promptSkillLevel(withSkillFallback(player, lastKnownSkills).skill_level, {
+            title: `ระดับมือของ ${player.username}`,
+            confirmText: "บันทึก",
+        });
+        if (!level) return;
+        try {
+            const res = await fetch(`${STRAPI_BASE_URL}/api/tournament-players/${player.tpDocumentId}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json", Authorization: `Bearer ${jwt}` },
+                body: JSON.stringify({ data: { skill_level: level } }),
+            });
+            if (!res.ok) throw new Error("บันทึกระดับมือไม่สำเร็จ");
+            showToast(`ตั้งระดับมือของ ${player.username} แล้ว`, "success");
+            refreshInfo();
+        } catch (e) {
+            showToast(e instanceof Error ? e.message : "บันทึกระดับมือไม่สำเร็จ", "error");
+        }
+    };
 
     // ── Compute busy & match counts ───────────────────────────────────────
     const getUnifiedPlayerId = (tp: any) => resolveMatchPlayerId(tp, players);
@@ -377,13 +409,16 @@ export function useEndlessModeManager({
         );
         const result = pickNextMatch({
             type: tournamentType,
-            entities: availableEntities,
+            // The draw balances on each player's level, using the fallback where they have none here
+            entities: availableEntities.map(e => ({ ...e, players: e.players.map(p => withSkillFallback(p, lastKnownSkills)) })),
             history,
             gamesOf: id => effectivePlayerCounts.get(id) || 0,
             isBlockedPair: isBlockedTeammates,
             exclude: shownPairings.current,
             activePlayerCount: players.filter(p => !pausedPlayerIds.has(p.id)).length,
-            availableSince: id => Date.parse(players.find(p => p.id === id)?.tpUpdatedAt ?? "") || undefined,
+            // Joined mid-session: their wait starts when they joined. (updatedAt would also move on any edit,
+            // e.g. setting a skill level, and wrongly reset that player's place in the line.)
+            availableSince: id => Date.parse(players.find(p => p.id === id)?.tpCreatedAt ?? "") || undefined,
         });
 
         if ("error" in result) {
@@ -402,7 +437,9 @@ export function useEndlessModeManager({
             showToast("ไม่มีคู่อื่นที่เหมาะสมแล้ว แสดงคู่ที่ดีที่สุดอีกครั้ง", "error");
         }
 
-        setPreviewMatch({ teamA: bestPairing.teamA, teamB: bestPairing.teamB });
+        // Show the real player records (the fallback level is only for balancing, not saved or displayed)
+        const original = (team: RegisteredPlayer[]) => team.map(p => players.find(x => x.id === p.id) ?? p);
+        setPreviewMatch({ teamA: original(bestPairing.teamA), teamB: original(bestPairing.teamB) });
         setTimeout(() => {
             document.getElementById("endless-manager")?.scrollIntoView({ behavior: "smooth", block: "start" });
         }, 100);
@@ -574,6 +611,8 @@ export function useEndlessModeManager({
         removeTeam,
         getSkillScore,
         calculateNextMatch,
+        missingSkillPlayers,
+        handleSetSkill,
         handleConfirmMatch,
         handleConfirmManualMatch,
         spinnerSvg,

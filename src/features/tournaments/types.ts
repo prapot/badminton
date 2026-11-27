@@ -44,8 +44,8 @@ export interface RegisteredPlayer {
     guest_name?: string | null;
     is_guest?: boolean;
     skill_level?: string;
-    /** tournament-player row's updatedAt: when they joined or last came back from a pause */
-    tpUpdatedAt?: string;
+    /** tournament-player row's createdAt: when they joined this tournament */
+    tpCreatedAt?: string;
 }
 
 export interface TournamentInfo {

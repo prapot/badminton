@@ -105,6 +105,31 @@ describe('useEndlessModeManager', () => {
     expect(ids).toEqual([1, 2, 3, 4]); // 99 never drawn; player 1 not stuck behind the broken team
   });
 
+  it('"สุ่มใหม่" shows a different pairing; a fresh draw starts over', async () => {
+    const { result } = renderHook(() => useEndlessModeManager(defaultProps));
+    const key = () => {
+      const m = result.current.previewMatch!;
+      return [m.teamA.map(p => p.id).sort().join('-'), m.teamB.map(p => p.id).sort().join('-')].sort().join('|');
+    };
+
+    // Fix randomness so ties always resolve the same way: only the reroll logic can change the result
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    try {
+      await act(async () => { await result.current.calculateNextMatch(); });
+      const seen = [key()];
+      for (let i = 0; i < 3; i++) {
+        await act(async () => { await result.current.calculateNextMatch({ reroll: true }); });
+        seen.push(key());
+      }
+      expect(new Set(seen).size).toBe(4); // every reroll is new
+
+      await act(async () => { await result.current.calculateNextMatch(); });
+      expect(key()).toBe(seen[0]); // a fresh draw forgets what was shown
+    } finally {
+      random.mockRestore();
+    }
+  });
+
   it('handles toggling pause for a player', async () => {
     // To test pause, we actually need to intercept the state update which is 
     // bubbled up via the API, but since the hook tries to call an API, we just test 

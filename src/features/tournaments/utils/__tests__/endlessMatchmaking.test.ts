@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildHistory, pickNextMatch, skillScore, Entity, PastMatch } from "../endlessMatchmaking";
+import { buildHistory, pickNextMatch, pairingKey, skillScore, Entity, PastMatch } from "../endlessMatchmaking";
 import { RegisteredPlayer } from "../../types";
 
 const player = (id: number, skill_level?: string): RegisteredPlayer =>
@@ -220,6 +220,62 @@ describe("endless matchmaking", () => {
         it("players without a skill level count as the middle level", () => {
             expect(skillScore(player(1))).toBe(skillScore(player(2, "N")));
             expect(skillScore(player(1, "something-unknown"))).toBe(3);
+        });
+    });
+
+    describe("reroll (exclude)", () => {
+        const ps = Array.from({ length: 8 }, (_, i) => player(i + 1, ["BG", "N", "S", "P"][i % 4]));
+        const input = (exclude: Set<string>) => ({
+            type: "double" as const,
+            entities: ps.map(p => ({ type: "solo" as const, players: [p], matchCount: 0 })),
+            history: buildHistory([{ teamA: [1, 2], teamB: [3, 4], matchNo: 1 }]),
+            gamesOf: () => 0,
+            isBlockedPair: () => false,
+            rng: seeded(4),
+            exclude,
+        });
+
+        it("gives a different pairing each time until every option has been shown, then cycles back", () => {
+            const shown = new Set<string>();
+            const first = pickNextMatch(input(shown));
+            if ("error" in first) throw new Error(first.error);
+            shown.add(pairingKey(first));
+
+            const second = pickNextMatch(input(shown));
+            if ("error" in second) throw new Error(second.error);
+            expect(pairingKey(second)).not.toBe(pairingKey(first));
+            expect(second.exhausted).toBeUndefined();
+            expect(second.penalty).toBeGreaterThanOrEqual(first.penalty); // next best, never better than the best
+
+            // Keep rerolling: no repeats until exhausted
+            let r = second;
+            for (let k = 0; k < 500; k++) {
+                if (shown.has(pairingKey(r))) throw new Error("repeated before exhausting options");
+                shown.add(pairingKey(r));
+                const next = pickNextMatch(input(shown));
+                if ("error" in next) throw new Error(next.error);
+                if (next.exhausted) { r = next; break; }
+                r = next;
+            }
+            expect(r.exhausted).toBe(true);
+        });
+
+        it("still respects the play-count tier when rerolling", () => {
+            // 1-4 have played more: rerolls must never bring them in while 5-8 wait
+            const entities = ps.map(p => ({ type: "solo" as const, players: [p], matchCount: p.id <= 4 ? 1 : 0 }));
+            const shown = new Set<string>();
+            for (let k = 0; k < 4; k++) {
+                const res = pickNextMatch({ ...input(shown), entities, gamesOf: (id: number) => (id <= 4 ? 1 : 0) });
+                if ("error" in res) throw new Error(res.error);
+                expect([...res.teamA, ...res.teamB].every(p => p.id > 4)).toBe(true);
+                shown.add(pairingKey(res));
+            }
+        });
+
+        it("pairingKey ignores side and player order", () => {
+            const [a, b, c, d] = ps;
+            expect(pairingKey({ teamA: [a, b], teamB: [c, d] })).toBe(pairingKey({ teamA: [d, c], teamB: [b, a] }));
+            expect(pairingKey({ teamA: [a, b], teamB: [c, d] })).not.toBe(pairingKey({ teamA: [a, c], teamB: [b, d] }));
         });
     });
 });

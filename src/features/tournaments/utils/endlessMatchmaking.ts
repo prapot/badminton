@@ -40,6 +40,10 @@ const sideKey = (ids: number[]) => [...ids].sort((a, b) => a - b).join(",");
 const faceoffKey = (a: number[], b: number[]) => [sideKey(a), sideKey(b)].sort().join("|");
 const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) || 0) + 1);
 
+/** Identity of a pairing regardless of side order or player order (used to skip already-shown rerolls) */
+export const pairingKey = (p: { teamA: Array<{ id: number }>; teamB: Array<{ id: number }> }) =>
+    faceoffKey(p.teamA.map(x => x.id), p.teamB.map(x => x.id));
+
 export function buildHistory(matches: PastMatch[]): MatchHistory {
     const partner = new Map<string, number>();
     const opponent = new Map<string, number>();
@@ -111,9 +115,13 @@ export interface PickInput {
     gamesOf: (playerId: number) => number;
     isBlockedPair: (a: number, b: number) => boolean;
     rng?: () => number;
+    /** Pairings already shown (see pairingKey) — "สุ่มใหม่" asks for the next best one instead */
+    exclude?: ReadonlySet<string>;
 }
 
-export type PickResult = (Pairing & { penalty: number; isBlocked: boolean }) | { error: "not-enough-players" | "no-valid-group" };
+export type PickResult =
+    | (Pairing & { penalty: number; isBlocked: boolean; /** every other option was excluded, so an excluded one came back */ exhausted?: boolean })
+    | { error: "not-enough-players" | "no-valid-group" };
 
 const avgSkill = (t: RegisteredPlayer[]) => t.reduce((s, x) => s + skillScore(x), 0) / t.length;
 const skillGap = (p: Pairing) => Math.abs(avgSkill(p.teamA) - avgSkill(p.teamB));
@@ -248,8 +256,13 @@ export function pickNextMatch(input: PickInput): PickResult {
 
     // Blocked teammates only if literally nothing else is possible
     const unblocked = scored.filter(s => !s.isBlocked);
-    const candidates = unblocked.length ? unblocked : scored;
+    const allowed = unblocked.length ? unblocked : scored;
+    // Rerolls skip what was already shown; once everything has been shown, start over from the best
+    const fresh = input.exclude?.size ? allowed.filter(s => !input.exclude!.has(pairingKey(s))) : allowed;
+    const exhausted = fresh.length === 0;
+    const candidates = exhausted ? allowed : fresh;
     const best = Math.min(...candidates.map(s => s.penalty));
     const ties = candidates.filter(s => s.penalty - best < 1e-6);
-    return ties[Math.floor(rng() * ties.length)];
+    const chosen = ties[Math.floor(rng() * ties.length)];
+    return exhausted ? { ...chosen, exhausted: true } : chosen;
 }

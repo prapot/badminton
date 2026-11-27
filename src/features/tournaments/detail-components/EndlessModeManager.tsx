@@ -268,7 +268,7 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
                                             {drawing ? spinnerSvg : "✅ ตกลงและเริ่มแข่ง"}
                                         </button>
                                         <button
-                                            onClick={() => { calculateNextMatch(); setSelectedSwapPlayer(null); }}
+                                            onClick={() => { calculateNextMatch({ reroll: true }); setSelectedSwapPlayer(null); }}
                                             className="min-w-[44px] min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white flex items-center justify-center hover:bg-white/10 active:scale-90 transition-all text-lg"
                                             title="สุ่มใหม่"
                                         >
@@ -354,7 +354,7 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
                     {/* Draw button */}
                     {pairingMode === 'auto' && !previewMatch && (
                         <button
-                            onClick={calculateNextMatch}
+                            onClick={() => calculateNextMatch()}
                             disabled={drawing || !jwt || availablePlayers.length < (tournamentType === "double" ? 4 : 2)}
                             className="w-full min-h-[52px] mt-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 active:scale-[0.98] text-white font-black text-sm transition-all shadow-lg shadow-indigo-500/25 disabled:opacity-50 flex items-center justify-center gap-2"
                         >

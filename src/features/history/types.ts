@@ -1,3 +1,25 @@
+export interface HistoryTeamPlayer {
+    user_id?: { id: number; username: string; nickname?: string } | null;
+    skill_level?: string;
+    guest_name?: string;
+}
+
+export interface HistoryTeam {
+    name: string;
+    team_players: HistoryTeamPlayer[];
+}
+
+/**
+ * Who the page is about (subject = the userId in the URL) vs who is looking at it (viewer = logged-in user).
+ * They differ when you open a friend's history — "คุณ" must only ever mean the viewer.
+ */
+export interface HistoryPerspective {
+    subjectId: number;
+    subjectName: string;
+    viewerId: number | null;
+    isSelf: boolean;
+}
+
 export interface MatchHistory {
     id: number;
     documentId: string;
@@ -9,7 +31,7 @@ export interface MatchHistory {
     rank_after?: string;
     createdAt: string;
     matches: Array<{
-        round: any;
+        round?: number | null;
         id: number;
         documentId: string;
         score_a: number;
@@ -21,14 +43,8 @@ export interface MatchHistory {
             documentId: string;
             tournament_players?: Array<{ skill_level?: string; user?: { id: number; username: string } }>;
         } | null;
-        team_a_id?: {
-            name: string;
-            team_players: Array<{ user_id?: { id: number; username: string; nickname?: string } }>;
-        } | null;
-        team_b_id?: {
-            name: string;
-            team_players: Array<{ user_id?: { id: number; username: string; nickname?: string } }>;
-        } | null;
+        team_a_id?: HistoryTeam | null;
+        team_b_id?: HistoryTeam | null;
     }>;
     ranking?: {
         season?: {

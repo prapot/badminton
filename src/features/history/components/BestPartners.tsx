@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/features/auth/useAuth';
 import Image from 'next/image';
+import Link from 'next/link';
+import { HistoryPerspective } from '../types';
 
 interface BestPartnerData {
     partnerId: number;
@@ -15,11 +17,13 @@ interface BestPartnerData {
 interface BestPartnersProps {
     userId: string;
     selectedSeason: string;
+    perspective: HistoryPerspective;
 }
 
 const STRAPI_BASE_URL = process.env.NEXT_PUBLIC_STRAPI_BASE_URL || "http://localhost:1337";
 
-export function BestPartners({ userId, selectedSeason }: BestPartnersProps) {
+export function BestPartners({ userId, selectedSeason, perspective }: BestPartnersProps) {
+    const who = perspective.isSelf ? 'คุณ' : perspective.subjectName;
     const { jwt } = useAuth();
     const [partners, setPartners] = useState<BestPartnerData[]>([]);
     const [meta, setMeta] = useState<any>(null);
@@ -102,21 +106,22 @@ export function BestPartners({ userId, selectedSeason }: BestPartnersProps) {
                     มีคู่หูทั้งหมด {totalPartners} คน
                 </p>
             </div>
-            <p className="text-xs text-slate-500 mb-5">เรียงจากคู่ที่ชนะด้วยกันสม่ำเสมอ (เล่นด้วยกันบ่อยจะน่าเชื่อถือกว่า)</p>
+            <p className="text-xs text-slate-500 mb-5">คนที่จับคู่กับ{perspective.isSelf ? "คุณ" : ` ${who} `}แล้วชนะสม่ำเสมอ (เล่นด้วยกันบ่อยจะน่าเชื่อถือกว่า) · แตะเพื่อดูประวัติ</p>
             
             <div className={`flex flex-col gap-3 transition-opacity duration-200 ${loading ? 'opacity-50' : 'opacity-100'}`}>
                 {partners.map((partner, index) => {
                     const isFirst = index === 0 && page === 1;
                     return (
-                        <div 
-                            key={partner.partnerId} 
-                            className={`relative rounded-xl p-4 flex items-center gap-4 transition-all ${isFirst ? 'bg-gradient-to-br from-green-500/20 to-emerald-500/5 border border-green-500/30' : 'bg-white/5 border border-white/10 hover:bg-white/10'}`}
+                        <Link
+                            key={partner.partnerId}
+                            href={`/history/${partner.partnerId}`}
+                            className={`relative rounded-xl p-3 sm:p-4 flex items-center gap-3 sm:gap-4 transition-all active:scale-[0.99] ${isFirst ? 'bg-gradient-to-br from-green-500/20 to-emerald-500/5 border border-green-500/30' : 'bg-white/5 border border-white/10 hover:bg-white/10'}`}
                         >
                             {isFirst && (
                                 <div className="absolute -top-3 -right-3 text-2xl drop-shadow-md">👑</div>
                             )}
                             
-                            <div className="relative w-12 h-12 rounded-full bg-gradient-to-br from-[#2ecc71] to-[#27ae60] flex items-center justify-center text-white font-bold text-base shrink-0 overflow-hidden border-2 border-[#131e2b] shadow-md">
+                            <div className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-br from-[#2ecc71] to-[#27ae60] flex items-center justify-center text-white font-bold text-base shrink-0 overflow-hidden border-2 border-[#131e2b] shadow-md">
                                 {partner.picture ? (
                                     <Image 
                                         src={partner.picture.startsWith("http") ? partner.picture : `${STRAPI_BASE_URL}${partner.picture}`} 
@@ -130,19 +135,22 @@ export function BestPartners({ userId, selectedSeason }: BestPartnersProps) {
                                 )}
                             </div>
                             
-                            <div className="flex-1 min-w-0 flex items-center justify-between">
-                                <div className="flex flex-col">
-                                    <h4 className="font-semibold text-white truncate text-base">{partner.username}</h4>
+                            <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                                <div className="flex flex-col min-w-0">
+                                    <h4 className="flex items-center gap-1.5 min-w-0">
+                                        <span className={`font-semibold truncate text-base ${partner.partnerId === perspective.viewerId ? 'text-amber-300' : 'text-white'}`}>{partner.username}</span>
+                                        {partner.partnerId === perspective.viewerId && <span className="shrink-0 text-[11px] font-black px-1.5 py-px rounded-md bg-amber-400 text-slate-900">คุณ</span>}
+                                    </h4>
                                     {partner.nickname && <span className="text-[11px] text-slate-400 font-medium truncate mt-0.5">{partner.nickname}</span>}
                                     <span className="text-xs text-slate-400 truncate mt-0.5">
                                         ชนะ {partner.wins}/{partner.matchesPlayed} แมตช์
                                     </span>
                                 </div>
-                                <div className="text-sm font-bold px-3 py-1 rounded-lg bg-green-500/10 text-green-400 border border-green-500/20">
+                                <div className="shrink-0 text-sm font-bold px-2.5 py-1 rounded-lg bg-green-500/10 text-green-400 border border-green-500/20">
                                     {partner.winRate}%
                                 </div>
                             </div>
-                        </div>
+                        </Link>
                     );
                 })}
             </div>
@@ -153,7 +161,7 @@ export function BestPartners({ userId, selectedSeason }: BestPartnersProps) {
                     <button 
                         disabled={page <= 1}
                         onClick={() => setPage(p => p - 1)}
-                        className="px-3 py-1.5 text-sm font-medium rounded-lg bg-white/5 border border-white/10 text-white hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                        className="min-h-11 px-4 text-sm font-medium rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
                     >
                         ก่อนหน้า
                     </button>
@@ -163,7 +171,7 @@ export function BestPartners({ userId, selectedSeason }: BestPartnersProps) {
                     <button 
                         disabled={page >= pageCount}
                         onClick={() => setPage(p => p + 1)}
-                        className="px-3 py-1.5 text-sm font-medium rounded-lg bg-white/5 border border-white/10 text-white hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                        className="min-h-11 px-4 text-sm font-medium rounded-xl bg-white/5 border border-white/10 text-white hover:bg-white/10 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
                     >
                         ถัดไป
                     </button>

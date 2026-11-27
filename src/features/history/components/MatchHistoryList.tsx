@@ -1,13 +1,13 @@
 import React, { useMemo } from "react";
 import Link from "next/link";
-import { MatchHistory, PaginationMeta } from "../types";
+import { HistoryPerspective, MatchHistory, PaginationMeta } from "../types";
 import { MatchCard } from "./MatchCard";
 
 interface Props {
     histories: MatchHistory[];
     loading: boolean;
     error: string | null;
-    userId: string;
+    perspective: HistoryPerspective;
     page: number;
     setPage: (page: number) => void;
     meta: PaginationMeta | null;
@@ -66,7 +66,7 @@ export function MatchHistoryList({
     histories,
     loading,
     error,
-    userId,
+    perspective,
     page,
     setPage,
     meta,
@@ -78,20 +78,14 @@ export function MatchHistoryList({
 
     return (
         <>
-            {/* Header row */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                    <span className="text-xl">📅</span> ประวัติแมตช์
-                    {meta?.total != null && (
-                        <span className="text-sm font-normal text-slate-500">({meta.total} แมตช์)</span>
-                    )}
-                </h3>
+            {/* Count + date filter on one row */}
+            <div className="flex items-center justify-between gap-3 mb-4">
+                <p className="text-sm text-slate-400 shrink-0">
+                    {meta?.total != null ? <><span className="font-bold text-white tabular-nums">{meta.total}</span> แมตช์</> : "\u00a0"}
+                </p>
 
-                {/* Date filter */}
-                <div className="w-full sm:w-auto flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-3 py-2 backdrop-blur-md">
-                    <label htmlFor="history-date" className="text-xs font-bold text-slate-400 uppercase tracking-wider shrink-0">
-                        วันที่:
-                    </label>
+                <div className="flex items-center gap-1 min-h-11 bg-white/5 border border-white/10 rounded-xl pl-3 pr-1">
+                    <label htmlFor="history-date" className="sr-only">กรองตามวันที่</label>
                     <input
                         id="history-date"
                         type="date"
@@ -100,13 +94,13 @@ export function MatchHistoryList({
                             setFilterDate(e.target.value);
                             setPage(1);
                         }}
-                        className="bg-transparent text-sm font-medium text-white outline-none cursor-pointer focus:ring-0 [&::-webkit-calendar-picker-indicator]:filter [&::-webkit-calendar-picker-indicator]:invert"
+                        className="bg-transparent text-sm font-medium text-white outline-none cursor-pointer [&::-webkit-calendar-picker-indicator]:invert"
                     />
                     {filterDate && (
                         <button
                             onClick={() => { setFilterDate(""); setPage(1); }}
                             aria-label="ล้างตัวกรองวันที่"
-                            className="ml-auto w-8 h-8 flex items-center justify-center rounded-full bg-slate-700 hover:bg-slate-600 text-white text-sm transition-colors"
+                            className="w-9 h-9 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
                         >
                             ✕
                         </button>
@@ -119,15 +113,9 @@ export function MatchHistoryList({
                 <div className="space-y-6">
                     {[1, 2].map(i => (
                         <div key={i} className="space-y-3">
-                            <div className="h-6 w-48 bg-white/5 animate-pulse rounded-lg" />
+                            <div className="h-5 w-40 bg-white/5 animate-pulse rounded-lg" />
                             {[1, 2].map(j => (
-                                <div key={j} className="flex items-stretch gap-4">
-                                    <div className="flex flex-col items-center pt-4">
-                                        <div className="w-2.5 h-2.5 rounded-full bg-white/10 animate-pulse" />
-                                        <div className="w-px flex-1 bg-white/5 mt-1.5 min-h-[60px]" />
-                                    </div>
-                                    <div className="flex-1 h-24 bg-white/5 animate-pulse rounded-2xl border border-white/10" />
-                                </div>
+                                <div key={j} className="h-32 bg-white/5 animate-pulse rounded-2xl border border-white/10" />
                             ))}
                         </div>
                     ))}
@@ -138,13 +126,13 @@ export function MatchHistoryList({
                     <p className="text-red-400 font-medium">{error}</p>
                 </div>
             ) : histories.length === 0 ? (
-                <div className="text-center py-20 bg-white/5 rounded-3xl border border-white/10">
+                <div className="text-center py-16 bg-white/5 rounded-3xl border border-white/10">
                     <span className="text-4xl block mb-4 opacity-40">📜</span>
-                    <p className="text-slate-400 font-medium">ยังไม่มีประวัติการแข่งขันในระบบ</p>
-                    <p className="text-slate-600 text-sm mt-1">ลองเปลี่ยน filter หรือเลือกฤดูกาลอื่น</p>
+                    <p className="text-slate-400 font-medium">{filterDate ? "ไม่มีแมตช์ในวันที่เลือก" : "ยังไม่มีประวัติการแข่งขัน"}</p>
+                    {filterDate && <p className="text-slate-600 text-sm mt-1">ลองเลือกวันอื่น หรือกด ✕ เพื่อดูทั้งหมด</p>}
                 </div>
             ) : (
-                <div className="space-y-8">
+                <div className="space-y-7">
                     {groups.map((group, gIdx) => (
                         <div key={gIdx} className="animate-in fade-in slide-in-from-bottom-2 duration-300">
                             {/* Group header: date + day result, tournament name is the link */}
@@ -170,14 +158,12 @@ export function MatchHistoryList({
                                 );
                             })()}
 
-                            {/* Match cards in this group (timeline) */}
-                            <div className="pl-1">
-                                {group.matches.map((h, mIdx) => (
+                            <div className="space-y-2.5">
+                                {group.matches.map((h) => (
                                     <MatchCard
                                         key={h.id}
                                         history={h}
-                                        userId={userId}
-                                        isLast={mIdx === group.matches.length - 1}
+                                        perspective={perspective}
                                         showSeason={showSeason}
                                     />
                                 ))}
@@ -189,7 +175,7 @@ export function MatchHistoryList({
 
             {/* Pagination */}
             {!loading && meta && meta.pageCount > 1 && (
-                <div className="mt-10 flex items-center justify-center gap-2 sm:gap-3 pb-12">
+                <div className="mt-8 flex items-center justify-center gap-2 sm:gap-3 pb-6">
                     <button
                         onClick={() => setPage(Math.max(1, page - 1))}
                         disabled={page === 1}

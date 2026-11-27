@@ -4,48 +4,35 @@ import React from "react";
 import Navbar from "@/shared/components/Navbar";
 import Footer from "@/shared/components/Footer";
 import { useHomeData } from "../hooks/useHomeData";
-import { HeroBanner } from "./HeroBanner";
-import { StatsCards } from "./StatsCards";
+import { ClubNightCard } from "./ClubNightCard";
+import { PlayerSummary } from "./PlayerSummary";
+import { RecentMatches } from "./RecentMatches";
 import { TodayTournaments } from "./TodayTournaments";
 import { UpcomingSchedule } from "./UpcomingSchedule";
-import { NewsSection } from "./NewsSection";
 
 export function HomeClient() {
-  const { user, membersCount, todayTournaments, upcomingDays, loading, STRAPI_BASE_URL } = useHomeData();
+    const d = useHomeData();
+    if (!d.user) return null;
 
-  if (!user) return null;
+    return (
+        <div className="min-h-screen bg-[#0f1923] text-white">
+            <Navbar />
 
-  return (
-    <div className="min-h-screen bg-[#0f1923] text-white">
-      <Navbar />
+            <main className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:space-y-6 sm:py-8">
+                <PlayerSummary user={d.user} ranking={d.myRanking} loading={d.loadingRanking} baseUrl={d.STRAPI_BASE_URL} />
+                <ClubNightCard week={d.week} loading={d.loadingToday || d.loadingUpcoming} />
 
-      <main className="max-w-6xl mx-auto px-4 py-5 sm:py-8 space-y-5 sm:space-y-8">
-        <HeroBanner username={user.username} />
+                <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
+                    {/* Today first — it's what people open the app for on club night */}
+                    <div className="space-y-4 sm:space-y-6 min-w-0">
+                        <TodayTournaments tournaments={d.todayTournaments} loading={d.loadingToday} baseUrl={d.STRAPI_BASE_URL} />
+                        <UpcomingSchedule upcomingDays={d.upcomingDays} loading={d.loadingUpcoming} baseUrl={d.STRAPI_BASE_URL} />
+                    </div>
+                    <RecentMatches user={d.user} matches={d.recentMatches} loading={d.loadingRecent} />
+                </div>
 
-        {/* Today's tournaments come first — it's what people open the app for on match day */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
-          <TodayTournaments 
-            tournaments={todayTournaments} 
-            loading={loading} 
-            baseUrl={STRAPI_BASE_URL} 
-          />
-          <UpcomingSchedule 
-            upcomingDays={upcomingDays} 
-            loading={loading} 
-            baseUrl={STRAPI_BASE_URL} 
-          />
+                <Footer />
+            </main>
         </div>
-
-        <StatsCards
-          membersCount={membersCount}
-          todayCount={todayTournaments.length}
-          loading={loading}
-        />
-
-        <NewsSection />
-
-        <Footer />
-      </main>
-    </div>
-  );
+    );
 }

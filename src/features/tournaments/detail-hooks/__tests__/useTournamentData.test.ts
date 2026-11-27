@@ -92,4 +92,17 @@ describe("useTournamentData", () => {
         expect(result.current.error).toBe("HTTP 401");
         expect(result.current.tournamentInfo).not.toBeNull();
     });
+
+    it("still loads the tournament when a refresh (e.g. Pusher connecting) supersedes the initial load", async () => {
+        const { result } = renderHook(() => useTournamentData("t1", "jwt"));
+        // The refresh starts while the initial request is still in flight
+        act(() => { void result.current.refreshInfo(); });
+        const initialReq = pending[0];
+        const refreshReq = pending.filter((p) => p.url.includes("/api/tournaments/"))[1];
+
+        await act(async () => initialReq.resolve(tournament)); // discarded: a newer request exists
+        expect(result.current.tournamentInfo).toBeNull();
+        await act(async () => refreshReq.resolve(tournament));
+        await waitFor(() => expect(result.current.tournamentInfo?.name).toBe("T"));
+    });
 });

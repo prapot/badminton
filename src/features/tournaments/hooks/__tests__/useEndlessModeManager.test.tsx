@@ -88,6 +88,23 @@ describe('useEndlessModeManager', () => {
     expect(result.current.previewMatch).toBeNull(); // only player 5 is actually free
   });
 
+  it('only draws people still in the tournament; a team whose member left falls back to solo', async () => {
+    // Permanent team [1, 99]: player 99 has left the tournament, so only players 1-4 remain
+    const props = {
+      ...defaultProps,
+      players: mockPlayers.slice(0, 4),
+      permanentTeamsData: [{ id: 'team-1', label: 'ทีม 1', players: [mockPlayers[0], { ...mockPlayers[0], id: 99, username: 'Left' }] }],
+    };
+    const { result } = renderHook(() => useEndlessModeManager(props as never));
+
+    await act(async () => {
+      await result.current.calculateNextMatch();
+    });
+
+    const ids = [...result.current.previewMatch!.teamA, ...result.current.previewMatch!.teamB].map(p => p.id).sort();
+    expect(ids).toEqual([1, 2, 3, 4]); // 99 never drawn; player 1 not stuck behind the broken team
+  });
+
   it('handles toggling pause for a player', async () => {
     // To test pause, we actually need to intercept the state update which is 
     // bubbled up via the API, but since the hook tries to call an API, we just test 

@@ -133,4 +133,93 @@ describe("endless matchmaking", () => {
             }
         }
     });
+
+    describe("edge cases", () => {
+        const solos = (ps: RegisteredPlayer[], games = 0): Entity[] => ps.map(p => ({ type: "solo", players: [p], matchCount: games }));
+        const base = { history: buildHistory([]), gamesOf: () => 0, isBlockedPair: () => false };
+
+        it("reports not-enough-players when fewer than 4 (double) / 2 (single) are available", () => {
+            const ps = [1, 2, 3].map(i => player(i));
+            expect(pickNextMatch({ ...base, type: "double", entities: solos(ps) })).toEqual({ error: "not-enough-players" });
+            expect(pickNextMatch({ ...base, type: "single", entities: solos(ps.slice(0, 1)) })).toEqual({ error: "not-enough-players" });
+            expect(pickNextMatch({ ...base, type: "double", entities: [] })).toEqual({ error: "not-enough-players" });
+        });
+
+        it("a permanent team plus one solo is not enough for doubles (3 players)", () => {
+            const entities: Entity[] = [
+                { type: "team", players: [player(1), player(2)], matchCount: 0 },
+                ...solos([player(3)]),
+            ];
+            expect(pickNextMatch({ ...base, type: "double", entities })).toEqual({ error: "not-enough-players" });
+        });
+
+        it("reports no-valid-group when permanent teams cannot form a singles match", () => {
+            const entities: Entity[] = [
+                { type: "team", players: [player(1), player(2)], matchCount: 0 },
+                { type: "team", players: [player(3), player(4)], matchCount: 0 },
+            ];
+            expect(pickNextMatch({ ...base, type: "single", entities })).toEqual({ error: "no-valid-group" });
+        });
+
+        it("two permanent teams play each other", () => {
+            const entities: Entity[] = [
+                { type: "team", players: [player(1), player(2)], matchCount: 0 },
+                { type: "team", players: [player(3), player(4)], matchCount: 0 },
+            ];
+            const res = pickNextMatch({ ...base, type: "double", entities, rng: seeded(3) });
+            if ("error" in res) throw new Error(res.error);
+            expect([res.teamA, res.teamB].map(t => t.map(p => p.id).sort()).sort()).toEqual([[1, 2], [3, 4]]);
+        });
+
+        it.each([5, 6, 7, 9, 11])("odd/uneven headcount (%i players, doubles): never errors and stays within one game of each other", n => {
+            const players = Array.from({ length: n }, (_, i) => player(i + 1, ["BG", "N", "S"][i % 3]));
+            const { games } = simulate(players, 40, n);
+            const counts = [...games.values()];
+            expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+        });
+
+        it("never puts the same player on both sides or twice in one match", () => {
+            const players = Array.from({ length: 7 }, (_, i) => player(i + 1, "N"));
+            const { past } = simulate(players, 30, 5);
+            for (const m of past) {
+                const all = [...m.teamA, ...m.teamB];
+                expect(new Set(all).size).toBe(4);
+            }
+        });
+
+        it("singles: 5 players rotate fairly and never face themselves", () => {
+            const players = Array.from({ length: 5 }, (_, i) => player(i + 1, "N"));
+            const past: PastMatch[] = [];
+            const games = new Map(players.map(p => [p.id, 0]));
+            const rng = seeded(9);
+            for (let r = 1; r <= 30; r++) {
+                const res = pickNextMatch({
+                    type: "single",
+                    entities: players.map(p => ({ type: "solo" as const, players: [p], matchCount: games.get(p.id)! })),
+                    history: buildHistory(past), gamesOf: id => games.get(id)!, isBlockedPair: () => false, rng,
+                });
+                if ("error" in res) throw new Error(res.error);
+                expect(res.teamA).toHaveLength(1);
+                expect(res.teamB).toHaveLength(1);
+                expect(res.teamA[0].id).not.toBe(res.teamB[0].id);
+                [res.teamA[0].id, res.teamB[0].id].forEach(id => games.set(id, games.get(id)! + 1));
+                past.push({ teamA: [res.teamA[0].id], teamB: [res.teamB[0].id], matchNo: r });
+            }
+            const counts = [...games.values()];
+            expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+        });
+
+        it("falls back to blocked teammates only when nothing else is possible", () => {
+            // 4 players, every pair blocked: a match must still be produced
+            const ps = [1, 2, 3, 4].map(i => player(i));
+            const res = pickNextMatch({ ...base, type: "double", entities: solos(ps), isBlockedPair: () => true, rng: seeded(2) });
+            expect("error" in res).toBe(false);
+            if (!("error" in res)) expect(res.isBlocked).toBe(true);
+        });
+
+        it("players without a skill level count as the middle level", () => {
+            expect(skillScore(player(1))).toBe(skillScore(player(2, "N")));
+            expect(skillScore(player(1, "something-unknown"))).toBe(3);
+        });
+    });
 });

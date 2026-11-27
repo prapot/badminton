@@ -1,9 +1,9 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 
 import { RegisteredPlayer, ApiMatch } from "../types";
 import { countPlayerMatches, liftToMainGroup, matchPlayerIds, resolveMatchPlayerId } from "../utils/matchCounts";
-import { buildHistory, pickNextMatch, skillScore, Entity } from "../utils/endlessMatchmaking";
+import { buildHistory, pickNextMatch, pairingKey, skillScore, Entity } from "../utils/endlessMatchmaking";
 
 export type PairingMode = "auto" | "manual" | "team";
 
@@ -304,7 +304,16 @@ export function useEndlessModeManager({
     const getSkillScore = skillScore;
 
     // ── FRONTEND MATCHMAKING (Maximum Fairness Engine) ──────────────────────
-    const calculateNextMatch = async () => {
+    // Pairings shown since the last fresh draw, so "สุ่มใหม่" offers a different one each time
+    const shownPairings = useRef<Set<string>>(new Set());
+
+    const calculateNextMatch = async (opts?: { reroll?: boolean }) => {
+        if (opts?.reroll && previewMatch) {
+            shownPairings.current.add(pairingKey(previewMatch));
+        } else {
+            shownPairings.current = new Set();
+        }
+
         // Draw from the latest matches, not the (possibly stale) local copy — otherwise players who were
         // just sent to court from another device get drawn and the server rejects the match.
         const freshMatches = fetchMatches ? await fetchMatches() : null;
@@ -363,6 +372,7 @@ export function useEndlessModeManager({
             history,
             gamesOf: id => effectivePlayerCounts.get(id) || 0,
             isBlockedPair: isBlockedTeammates,
+            exclude: shownPairings.current,
         });
 
         if ("error" in result) {
@@ -375,6 +385,11 @@ export function useEndlessModeManager({
             return;
         }
         const bestPairing = result;
+        if (result.exhausted) {
+            // Every option has been shown — cycle back to the best one
+            shownPairings.current = new Set();
+            showToast("ไม่มีคู่อื่นที่เหมาะสมแล้ว แสดงคู่ที่ดีที่สุดอีกครั้ง", "error");
+        }
 
         setPreviewMatch({ teamA: bestPairing.teamA, teamB: bestPairing.teamB });
         setTimeout(() => {

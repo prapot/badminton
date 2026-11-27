@@ -49,6 +49,8 @@ describe("useLineHandoff (login page)", () => {
     });
 
     it("shows waiting and checks again until the sign-in finishes", async () => {
+        // Fake timers: the hook polls every 2s, and waiting that out for real made this test depend on machine load
+        vi.useFakeTimers();
         startedHere();
         let finished = false;
         const fetchMock = vi.fn(async (url: string) => {
@@ -60,11 +62,17 @@ describe("useLineHandoff (login page)", () => {
         vi.stubGlobal("fetch", fetchMock);
 
         const { result } = renderHook(() => useLineHandoff("/"));
-        await waitFor(() => expect(result.current.waiting).toBe(true));
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(0); // the initial check
+        });
+        expect(result.current.waiting).toBe(true);
         expect(replace).not.toHaveBeenCalled();
 
         finished = true;
-        await waitFor(() => expect(replace).toHaveBeenCalledWith("/"), { timeout: 4000 });
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(2000); // next poll
+        });
+        expect(replace).toHaveBeenCalledWith("/");
         expect(result.current.waiting).toBe(false);
     });
 

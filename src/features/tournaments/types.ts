@@ -44,6 +44,8 @@ export interface RegisteredPlayer {
     guest_name?: string | null;
     is_guest?: boolean;
     skill_level?: string;
+    /** tournament-player row's updatedAt: when they joined or last came back from a pause */
+    tpUpdatedAt?: string;
 }
 
 export interface TournamentInfo {
@@ -108,6 +110,8 @@ export interface ApiMatch {
     team_b_id: ApiTeam | null;
     match_histories?: ApiMatchHistory[];
     first_serve?: "A" | "B";
+    /** Strapi timestamp; for a finished match this is about when the result was saved */
+    updatedAt?: string;
 }
 
 export type MatchStatus = "done" | "live" | "upcoming";

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { countPlayerMatches, liftToMainGroup, matchPlayerIds, resolveMatchPlayerId } from "../matchCounts";
+import { countPlayerMatches, lateJoinOffset, liftToMainGroup, mainGroupFloor, matchPlayerIds, resolveMatchPlayerId } from "../matchCounts";
 import { ApiMatch, RegisteredPlayer } from "../../types";
 
 const player = (id: number, extra: Partial<RegisteredPlayer> = {}) =>
@@ -61,6 +61,22 @@ describe("matchCounts", () => {
             expect(liftToMainGroup(none, { includeUnplayed: true })).toEqual(none);
             liftToMainGroup(counts, { includeUnplayed: true });
             expect(counts.get(4)).toBe(1);
+        });
+    });
+
+    describe("late join (main-group level)", () => {
+        it("starts a newcomer at the main group's floor — not 0 (jump the queue) and not the max (wait for everyone)", () => {
+            // main group 5-6, one straggler at 1 (just back from a long break)
+            expect(mainGroupFloor([6, 6, 5, 5, 6, 1])).toBe(5);
+            expect(lateJoinOffset([6, 6, 5, 5, 6, 1], 0)).toBe(5);
+        });
+        it("counts games the player already played here (re-join)", () => {
+            expect(lateJoinOffset([6, 6, 5, 5], 3)).toBe(2);
+            expect(lateJoinOffset([6, 6, 5, 5], 7)).toBe(0);
+        });
+        it("is 0 before anyone has played", () => {
+            expect(lateJoinOffset([0, 0, 0], 0)).toBe(0);
+            expect(lateJoinOffset([], 0)).toBe(0);
         });
     });
 });

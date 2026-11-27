@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 
 import { RegisteredPlayer, ApiMatch } from "../types";
-import { countPlayerMatches, liftToMainGroup, matchPlayerIds, resolveMatchPlayerId } from "../utils/matchCounts";
+import { countPlayerMatches, liftToMainGroup, matchPlayerIds, resolveMatchPlayerId, returnFromPauseOffset } from "../utils/matchCounts";
 import { buildHistory, pickNextMatch, pairingKey, skillScore, Entity } from "../utils/endlessMatchmaking";
 
 export type PairingMode = "auto" | "manual" | "team";
@@ -189,6 +189,13 @@ export function useEndlessModeManager({
     }, [blockedPairsSet, previewMatch, tournamentType]);
 
 
+    // Coming back from a pause mid-session: start at the main group's level (no back-to-back catch-up)
+    const comebackOffset = (player: RegisteredPlayer, isNowPaused: boolean) => {
+        if (isNowPaused || tournamentStatus !== "ongoing") return {};
+        const offset = returnFromPauseOffset(players, apiMatches, pausedPlayerIds, player.id);
+        return offset !== (player.match_offset || 0) ? { match_offset: offset } : {};
+    };
+
     const handleTogglePause = async (player: RegisteredPlayer) => {
         if (!player.tpDocumentId) {
             showToast("ไม่สามารถพักผู้เล่นได้: ไม่พบรหัส Tournament Player", "error");
@@ -210,7 +217,7 @@ export function useEndlessModeManager({
             const res = await fetch(`${STRAPI_BASE_URL}/api/tournament-players/${player.tpDocumentId}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json", Authorization: `Bearer ${jwt}` },
-                body: JSON.stringify({ data: { is_paused: isNowPaused } })
+                body: JSON.stringify({ data: { is_paused: isNowPaused, ...comebackOffset(player, isNowPaused) } })
             });
             if (!res.ok) throw new Error("Failed to update status");
             refreshInfo();
@@ -364,6 +371,8 @@ export function useEndlessModeManager({
                     teamA: (m.team_a_id?.team_players.map(getUnifiedPlayerId).filter(Boolean) || []) as number[],
                     teamB: (m.team_b_id?.team_players.map(getUnifiedPlayerId).filter(Boolean) || []) as number[],
                     matchNo: m.match_no,
+                    // When the game ended, for the waiting line. Live/upcoming players are on court anyway.
+                    finishedAt: m.match_status === "done" ? (Date.parse(m.updatedAt ?? "") || 0) : Date.now(),
                 }))
         );
         const result = pickNextMatch({
@@ -373,6 +382,8 @@ export function useEndlessModeManager({
             gamesOf: id => effectivePlayerCounts.get(id) || 0,
             isBlockedPair: isBlockedTeammates,
             exclude: shownPairings.current,
+            activePlayerCount: players.filter(p => !pausedPlayerIds.has(p.id)).length,
+            availableSince: id => Date.parse(players.find(p => p.id === id)?.tpUpdatedAt ?? "") || undefined,
         });
 
         if ("error" in result) {

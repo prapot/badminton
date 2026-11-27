@@ -24,7 +24,7 @@ async function getJson(url: string, token: string) {
     return res.json();
 }
 
-type TournamentPlayerRow = { documentId?: string; id?: number | string; is_paused?: boolean; match_offset?: number; guest_name?: string; skill_level?: string; user?: Omit<RegisteredPlayer, "tpDocumentId" | "is_paused" | "match_offset" | "skill_level"> };
+type TournamentPlayerRow = { documentId?: string; id?: number | string; updatedAt?: string; is_paused?: boolean; match_offset?: number; guest_name?: string; skill_level?: string; user?: Omit<RegisteredPlayer, "tpDocumentId" | "is_paused" | "match_offset" | "skill_level"> };
 
 // Map the raw Strapi tournament payload to the shape the UI uses
 function mapPlayers(rows: TournamentPlayerRow[]): RegisteredPlayer[] {
@@ -36,6 +36,7 @@ function mapPlayers(rows: TournamentPlayerRow[]): RegisteredPlayer[] {
             is_paused: tp.is_paused || false,
             match_offset: tp.match_offset || 0,
             skill_level: tp.skill_level,
+            tpUpdatedAt: tp.updatedAt,
         };
         if (tp.user) {
             if (seen.has(tp.user.id)) continue;

@@ -18,20 +18,29 @@ import { RegisteredPlayer } from "../types";
  *         หน้าบ้าน/BG/N) — are compared against the best group available for that same
  *         team/player, and get to play early in their round while the right partners and
  *         opponents are still free.
- *  3. Tie-breakers: fewer total games; nobody plays twice in a row while enough others wait.
+ *  3. Waiting time: within the tier, the match includes whoever has waited longest since their last game,
+ *     so nobody sits through most of two rounds while others play again at the start of the next one.
+ *     Only that one slot is forced — the rest of the match is still picked for mixing and close games.
+ *  4. Tie-breakers: fewer total games; nobody plays twice in a row while enough others wait.
  */
 
 export type Entity = { type: "team" | "solo"; players: RegisteredPlayer[]; matchCount: number };
 export type Pairing = { teamA: RegisteredPlayer[]; teamB: RegisteredPlayer[] };
 
-/** History of previous (non-cancelled) matches, as id lists per side */
-export type PastMatch = { teamA: number[]; teamB: number[]; matchNo: number };
+/**
+ * History of previous (non-cancelled) matches, as id lists per side.
+ * `finishedAt` (ms) orders who waited longest; on several courts a later match can finish first,
+ * so match_no alone is not enough. Without it, match_no is used as the order.
+ */
+export type PastMatch = { teamA: number[]; teamB: number[]; matchNo: number; finishedAt?: number };
 
 export interface MatchHistory {
     partner: Map<string, number>;
     opponent: Map<string, number>;
     faceoff: Map<string, number>;
     lastPlayed: Map<number, number>;
+    /** When each player's latest game ended (finishedAt, or match_no without it) */
+    lastFinished: Map<number, number>;
     maxMatchNo: number;
 }
 
@@ -49,6 +58,7 @@ export function buildHistory(matches: PastMatch[]): MatchHistory {
     const opponent = new Map<string, number>();
     const faceoff = new Map<string, number>();
     const lastPlayed = new Map<number, number>();
+    const lastFinished = new Map<number, number>();
     let maxMatchNo = 0;
 
     for (const m of matches) {
@@ -56,13 +66,14 @@ export function buildHistory(matches: PastMatch[]): MatchHistory {
         for (const side of [m.teamA, m.teamB]) {
             for (let i = 0; i < side.length; i++) {
                 lastPlayed.set(side[i], Math.max(lastPlayed.get(side[i]) ?? -1, m.matchNo));
+                lastFinished.set(side[i], Math.max(lastFinished.get(side[i]) ?? -Infinity, m.finishedAt ?? m.matchNo));
                 for (let j = i + 1; j < side.length; j++) bump(partner, pairKey(side[i], side[j]));
             }
         }
         for (const a of m.teamA) for (const b of m.teamB) bump(opponent, pairKey(a, b));
         if (m.teamA.length && m.teamB.length) bump(faceoff, faceoffKey(m.teamA, m.teamB));
     }
-    return { partner, opponent, faceoff, lastPlayed, maxMatchNo };
+    return { partner, opponent, faceoff, lastPlayed, lastFinished, maxMatchNo };
 }
 
 /** Skill levels used for balancing; players without one count as the middle level (N) */
@@ -79,6 +90,9 @@ export function skillScore(p: RegisteredPlayer): number {
 
 export const WEIGHTS = {
     tier: 1_000_000_000, // per game of the most-played player in the group (hard tier)
+    // per game above the fewest-played available player, summed over the group (hard): when every group
+    // must include someone a game ahead, still take *all* the least-played first (e.g. 19,18,18,19,18)
+    excess: 10_000_000,
     blocked: 1_000_000_000_000,
     partnerRepeat: 1_000, // × (times already partnered)², so repeats escalate
     faceoffRepeat: 1_500, // exact same 2v2 again
@@ -90,6 +104,11 @@ export const WEIGHTS = {
     // otherwise the same two quartets would alternate all night and never mix.
     justPlayed: [1_500, 300, 0],
     justPlayedFewWaiting: [300, 100, 0],
+    // A match that leaves out everyone at the front of the waiting line (longest since their last game).
+    // Tuned by simulation; see the waiting-line tests.
+    waitFront: 3_000,
+    // per least-played player left out who has already waited a full round (players ÷ match size matches)
+    overdue: 3_000,
     hardToBalanceFirst: 2_000, // bonus: permanent teams / outlier players play early in their round
     outlierLevels: 2, // a solo this many levels from the median is "hard to balance"
 };
@@ -115,6 +134,13 @@ export interface PickInput {
     gamesOf: (playerId: number) => number;
     isBlockedPair: (a: number, b: number) => boolean;
     rng?: () => number;
+    /**
+     * When a player became available again (joined, or came back from a pause), same time scale as finishedAt.
+     * Their wait starts there: time spent on a break is not time spent waiting.
+     */
+    availableSince?: (playerId: number) => number | undefined;
+    /** Everyone taking part right now, including those on court (sets the round length). Defaults to the available players. */
+    activePlayerCount?: number;
     /** Pairings already shown (see pairingKey) — "สุ่มใหม่" asks for the next best one instead */
     exclude?: ReadonlySet<string>;
 }
@@ -134,10 +160,14 @@ export function scorePairing(
     fixedTeam: (ids: number[]) => boolean,
     bestGapInGroup: number,
     justPlayed: readonly number[] = WEIGHTS.justPlayed,
+    isFrontOfLine: (playerId: number) => boolean = () => true,
+    minGames = 0,
+    overdueIds: ReadonlySet<number> = new Set(),
 ) {
     const { history } = input;
     const ids = (t: RegisteredPlayer[]) => t.map(x => x.id);
     let penalty = groupMaxGames * WEIGHTS.tier + groupTotalGames * WEIGHTS.totalGames;
+    for (const x of [...p.teamA, ...p.teamB]) penalty += (input.gamesOf(x.id) - minGames) * WEIGHTS.excess;
     let isBlocked = false;
 
     for (const team of [p.teamA, p.teamB]) {
@@ -164,6 +194,12 @@ export function scorePairing(
         if (last === undefined || last < 0) continue;
         const ago = history.maxMatchNo - last;
         if (ago >= 0 && ago < justPlayed.length) penalty += justPlayed[ago];
+    }
+    const chosen = [...p.teamA, ...p.teamB];
+    if (!chosen.some(x => isFrontOfLine(x.id))) penalty += WEIGHTS.waitFront;
+    if (overdueIds.size) {
+        const chosenIds = new Set(chosen.map(x => x.id));
+        for (const id of overdueIds) if (!chosenIds.has(id)) penalty += WEIGHTS.overdue;
     }
     return { penalty, isBlocked };
 }
@@ -242,13 +278,32 @@ export function pickNextMatch(input: PickInput): PickResult {
     }
 
     const justPlayed = total >= required * 3 ? WEIGHTS.justPlayed : WEIGHTS.justPlayedFewWaiting;
+
+    // Front of the waiting line: the available player(s) whose last game ended longest ago
+    // (never played counts as longest). Among the least-played only, so it never fights the tier.
+    const lastGameEnd = (id: number) => input.history.lastFinished.get(id) ?? -Infinity;
+    const lastEnd = (id: number) => Math.max(lastGameEnd(id), input.availableSince?.(id) ?? -Infinity);
+    const returnedSinceLastGame = (id: number) => (input.availableSince?.(id) ?? -Infinity) > lastGameEnd(id);
+    const minGames = Math.min(...input.entities.flatMap(e => e.players.map(p => input.gamesOf(p.id))));
+    const leastPlayed = input.entities.flatMap(e => e.players).filter(p => input.gamesOf(p.id) === minGames);
+    const frontEnd = Math.min(...leastPlayed.map(p => lastEnd(p.id)));
+    const isFrontOfLine = (id: number) => input.gamesOf(id) === minGames && lastEnd(id) === frontEnd;
+    // Waited a full round already (counted in matches started since their own last match)
+    const roundLength = Math.max(1, Math.floor((input.activePlayerCount ?? total) / required));
+    const overdueIds = new Set(leastPlayed
+        .filter(p => {
+            if (returnedSinceLastGame(p.id)) return false; // their wait restarted when they came back
+            const last = input.history.lastPlayed.get(p.id);
+            return last !== undefined && last >= 0 && input.history.maxMatchNo - last >= roundLength;
+        })
+        .map(p => p.id));
     const scored: Array<Pairing & { penalty: number; isBlocked: boolean }> = [];
     for (const { g, pairings, sig } of groupPairings) {
         if (pairings.length === 0) continue;
         const bestGap = sig ? bestGapBySignature.get(sig)! : Math.min(...pairings.map(skillGap));
         const teamBonus = sig ? WEIGHTS.hardToBalanceFirst : 0;
         for (const p of pairings) {
-            const sc = scorePairing(p, input, g.maxGames, g.totalGames, fixedTeam, bestGap, justPlayed);
+            const sc = scorePairing(p, input, g.maxGames, g.totalGames, fixedTeam, bestGap, justPlayed, isFrontOfLine, minGames, overdueIds);
             scored.push({ ...p, penalty: sc.penalty - teamBonus, isBlocked: sc.isBlocked });
         }
     }

@@ -1,16 +1,8 @@
 import { PlayerType, TournamentFormat, TournamentMode } from "./types";
 
-export interface FormData {
-    name: string;
-    type: PlayerType;
-    format: TournamentFormat;
-    startDate: string;
-    mode: TournamentMode;
-}
-
 export const typeOptions: { value: PlayerType; label: string; desc: string; icon: string }[] = [
-    { value: "single", label: "เดี่ยว (Single)", desc: "ผู้เล่น 1 คน ต่อ 1 ทีม", icon: "🏸" },
-    { value: "double", label: "คู่ (Double)", desc: "ผู้เล่น 2 คน ต่อ 1 ทีม", icon: "👥" },
+    { value: "single", label: "เดี่ยว", desc: "1 ต่อ 1", icon: "🏸" },
+    { value: "double", label: "คู่", desc: "2 ต่อ 2", icon: "👥" },
 ];
 
 export const formatOptions: { value: TournamentFormat; label: string; desc: string; icon: string; disabled?: boolean }[] = [

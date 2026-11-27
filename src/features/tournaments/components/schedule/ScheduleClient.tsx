@@ -108,7 +108,7 @@ export function ScheduleClient() {
                             ) : (
                                 <div className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-white/10 px-4 py-3 text-sm text-slate-500">
                                     <span>ยังไม่มีรายการ</span>
-                                    <Link href="/tournament/create" className="font-semibold text-emerald-400 hover:text-emerald-300">
+                                    <Link href={`/tournament/create?date=${sec.key}`} className="font-semibold text-emerald-400 hover:text-emerald-300">
                                         สร้างเลย ›
                                     </Link>
                                 </div>

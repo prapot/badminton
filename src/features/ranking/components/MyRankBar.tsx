@@ -8,17 +8,25 @@ interface Props {
     me: RankedPlayer | null;
     total: number;
     onLocate: () => void;
+    /** "bar": sticky at the bottom (phones/tablets) · "card": plain block for the desktop sidebar */
+    variant?: "bar" | "card";
 }
 
-/** Sticky bar at the bottom: my position, rank and brave points, tap to jump to my row */
-export function MyRankBar({ me, total, onLocate }: Props) {
+/** My position, rank and brave points, tap to jump to my row */
+export function MyRankBar({ me, total, onLocate, variant = "bar" }: Props) {
     return (
-        <div className="sticky bottom-0 z-40 -mx-4 px-4 pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-[#0f1923] via-[#0f1923]/95 to-transparent pointer-events-none">
+        <div
+            className={
+                variant === "bar"
+                    ? "sticky bottom-0 z-40 -mx-4 px-4 pt-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-[#0f1923] via-[#0f1923]/95 to-transparent pointer-events-none lg:hidden"
+                    : undefined
+            }
+        >
             {me ? (
                 <button
                     type="button"
                     onClick={onLocate}
-                    className="pointer-events-auto mx-auto block w-full max-w-xl px-3 sm:px-4 py-2.5 rounded-2xl bg-[#16261f] border border-green-500/40 shadow-xl shadow-black/40 text-left active:scale-[0.99] transition-transform"
+                    className="pointer-events-auto block w-full px-3 sm:px-4 py-2.5 rounded-2xl bg-[#16261f] border border-green-500/40 shadow-xl shadow-black/40 text-left active:scale-[0.99] transition-transform"
                 >
                     {/* row 1: position · avatar · name/ฉายา · rank */}
                     <div className="flex items-center gap-2.5">

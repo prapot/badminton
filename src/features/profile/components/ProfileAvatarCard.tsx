@@ -15,7 +15,7 @@ export function ProfileAvatarCard({ user, userRanking, previewObjUrl, onFileChan
     const initial = user?.username?.charAt(0).toUpperCase() || "?";
 
     return (
-        <div className="bg-white/5 border border-white/10 rounded-2xl p-6 flex flex-col sm:flex-row items-center sm:items-start gap-5">
+        <div className="bg-white/5 border border-white/10 rounded-2xl p-6 flex flex-col sm:flex-row lg:flex-col items-center sm:items-start lg:items-center gap-5">
             <div className="relative group h-24 w-24 shrink-0">
                 <div className="w-24 h-24 rounded-[2rem] bg-gradient-to-br from-[#2ecc71] to-[#27ae60] flex items-center justify-center text-white font-black text-4xl shadow-2xl shadow-green-900/40 overflow-hidden border-4 border-white/10 relative">
                     {previewObjUrl ? (
@@ -32,10 +32,10 @@ export function ProfileAvatarCard({ user, userRanking, previewObjUrl, onFileChan
                     <input type="file" className="hidden" accept="image/*" onChange={onFileChange} />
                 </label>
             </div>
-            <div className="text-center sm:text-left mt-2 sm:mt-0 flex flex-col gap-2 flex-1">
-                <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4">
+            <div className="text-center sm:text-left lg:text-center mt-2 sm:mt-0 lg:mt-0 w-full min-w-0 flex flex-col gap-2 flex-1">
+                <div className="flex flex-col sm:flex-row lg:flex-col items-center gap-2 sm:gap-4 lg:gap-2">
                     <div className="flex flex-col">
-                        <p className="text-white font-black text-2xl sm:text-3xl tracking-tight">{user.username}</p>
+                        <p className="text-white font-black text-2xl sm:text-3xl lg:text-2xl tracking-tight break-words">{user.username}</p>
                         {user.nickname && <p className="text-slate-400 text-sm font-medium">{user.nickname}</p>}
                     </div>
                     <RankBadge
@@ -44,7 +44,7 @@ export function ProfileAvatarCard({ user, userRanking, previewObjUrl, onFileChan
                         size="md"
                     />
                 </div>
-                <div className="flex flex-wrap justify-center sm:justify-start items-center gap-3 text-sm">
+                <div className="flex flex-wrap justify-center sm:justify-start lg:justify-center items-center gap-3 text-sm">
                     <div className="flex items-center gap-1.5 bg-black/30 px-2.5 py-1 rounded-lg border border-white/5">
                         <span className="text-yellow-500 font-black">RP: {userRanking?.ranking_points ?? 0}</span>
                     </div>

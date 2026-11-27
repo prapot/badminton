@@ -114,9 +114,11 @@ export function MatchHistoryList({
                     {[1, 2].map(i => (
                         <div key={i} className="space-y-3">
                             <div className="h-5 w-40 bg-white/5 animate-pulse rounded-lg" />
-                            {[1, 2].map(j => (
-                                <div key={j} className="h-32 bg-white/5 animate-pulse rounded-2xl border border-white/10" />
-                            ))}
+                            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                                {[1, 2].map(j => (
+                                    <div key={j} className="h-32 bg-white/5 animate-pulse rounded-2xl border border-white/10" />
+                                ))}
+                            </div>
                         </div>
                     ))}
                 </div>
@@ -158,7 +160,7 @@ export function MatchHistoryList({
                                 );
                             })()}
 
-                            <div className="space-y-2.5">
+                            <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
                                 {group.matches.map((h) => (
                                     <MatchCard
                                         key={h.id}

@@ -3,6 +3,7 @@
 import React from "react";
 import Navbar from "@/shared/components/Navbar";
 import Footer from "@/shared/components/Footer";
+import { PageContainer } from "@/shared/components/PageContainer";
 import { useHomeData } from "../hooks/useHomeData";
 import { ClubNightCard } from "./ClubNightCard";
 import { PlayerSummary } from "./PlayerSummary";
@@ -18,7 +19,7 @@ export function HomeClient() {
         <div className="min-h-screen bg-[#0f1923] text-white">
             <Navbar />
 
-            <main className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:space-y-6 sm:py-8">
+            <PageContainer className="space-y-4 py-5 sm:space-y-6 sm:py-8">
                 <PlayerSummary user={d.user} ranking={d.myRanking} loading={d.loadingRanking} baseUrl={d.STRAPI_BASE_URL} />
                 <ClubNightCard week={d.week} loading={d.loadingToday || d.loadingUpcoming} />
 
@@ -32,7 +33,7 @@ export function HomeClient() {
                 </div>
 
                 <Footer />
-            </main>
+            </PageContainer>
         </div>
     );
 }

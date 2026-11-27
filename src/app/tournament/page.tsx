@@ -1,5 +1,11 @@
-import { TournamentListClient } from "@/features/tournaments/components/TournamentListClient";
+import { Suspense } from "react";
+import { ScheduleClient } from "@/features/tournaments/components/schedule/ScheduleClient";
 
 export default function TournamentListPage() {
-    return <TournamentListClient />;
+    // ScheduleClient reads ?scope / ?q with useSearchParams, which needs a Suspense boundary
+    return (
+        <Suspense>
+            <ScheduleClient />
+        </Suspense>
+    );
 }

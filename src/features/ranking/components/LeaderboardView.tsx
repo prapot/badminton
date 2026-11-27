@@ -65,11 +65,14 @@ export function LeaderboardView({ leaderboard, season, loading, error, myId }: P
                 <EmptyState icon="🏸" title="ยังไม่มีใครมีอันดับใน season นี้" detail="ลงแข่งแมตช์ ranking เพื่อเป็นคนแรกบนกระดาน" />
             )}
 
-            <Podium
-                top3={top3}
-                myId={myId}
-                title={season.is_active ? undefined : `🏛️ Hall of Fame · ${season.name}`}
-            />
+            {/* podium stays a compact block on wide screens instead of stretching edge to edge */}
+            <div className="mx-auto w-full max-w-3xl">
+                <Podium
+                    top3={top3}
+                    myId={myId}
+                    title={season.is_active ? undefined : `🏛️ Hall of Fame · ${season.name}`}
+                />
+            </div>
 
             {groups.map(g => {
                 const style = tierStyle(g.rank);
@@ -80,7 +83,7 @@ export function LeaderboardView({ leaderboard, season, loading, error, myId }: P
                             <span className="text-slate-500 normal-case tracking-normal font-bold">· {rankCounts.get(g.rank) ?? g.players.length} คน</span>
                             <span className={`flex-1 h-px ${style.rule}`} />
                         </h3>
-                        <ol className="space-y-2">
+                        <ol className="grid grid-cols-1 gap-2 lg:grid-cols-2">
                             {g.players.map(p => <LeaderboardRow key={p.userId} player={p} isMe={p.userId === myId} />)}
                         </ol>
                     </section>
@@ -97,7 +100,7 @@ export function LeaderboardView({ leaderboard, season, loading, error, myId }: P
                         <span>ยังไม่มีคะแนนใน season นี้ ({unrankedShown.length} คน)</span>
                         <span className="transition-transform group-open:rotate-180">▾</span>
                     </summary>
-                    <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2 px-3 pb-3">
+                    <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 px-3 pb-3">
                         {unrankedShown.map(p => (
                             <li key={p.userId} className="flex items-center gap-2 min-w-0 px-2 py-1.5 rounded-xl bg-white/[0.03]">
                                 <PlayerAvatar userId={p.userId} username={p.username} picture={p.picture} size={28} className="rounded-lg" />

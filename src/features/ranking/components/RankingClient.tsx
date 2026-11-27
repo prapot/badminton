@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import Navbar from "@/shared/components/Navbar";
 import Footer from "@/shared/components/Footer";
+import { PageContainer } from "@/shared/components/PageContainer";
 import { useRankingData } from "../hooks/useRankingData";
 import { LeaderboardHeader } from "./LeaderboardHeader";
 import { LeaderboardView } from "./LeaderboardView";
@@ -17,7 +18,7 @@ export function RankingClient() {
     return (
         <div className="min-h-screen bg-[#0f1923] text-white">
             <Navbar />
-            <main className="max-w-3xl mx-auto px-4 pt-6 pb-4 space-y-5">
+            <PageContainer className="pt-6 pb-4 space-y-5">
                 <LeaderboardHeader
                     seasons={seasons}
                     selectedSeason={selectedSeason}
@@ -36,7 +37,7 @@ export function RankingClient() {
                     error={error}
                     myId={user?.id}
                 />
-            </main>
+            </PageContainer>
             <Footer />
             <RankGuideModal open={guideOpen} onClose={closeGuide} />
         </div>

@@ -18,7 +18,7 @@ export function MyRankBar({ me, total, onLocate }: Props) {
                 <button
                     type="button"
                     onClick={onLocate}
-                    className="pointer-events-auto w-full px-3 sm:px-4 py-2.5 rounded-2xl bg-[#16261f] border border-green-500/40 shadow-xl shadow-black/40 text-left active:scale-[0.99] transition-transform"
+                    className="pointer-events-auto mx-auto block w-full max-w-xl px-3 sm:px-4 py-2.5 rounded-2xl bg-[#16261f] border border-green-500/40 shadow-xl shadow-black/40 text-left active:scale-[0.99] transition-transform"
                 >
                     {/* row 1: position · avatar · name/ฉายา · rank */}
                     <div className="flex items-center gap-2.5">

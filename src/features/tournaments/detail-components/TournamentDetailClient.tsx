@@ -29,6 +29,7 @@ import ConfirmDeleteModal from "./page/ConfirmDeleteModal";
 import DetailSkeleton from "./page/DetailSkeleton";
 import TournamentTabs, { DetailTab } from "./page/TournamentTabs";
 import { STRAPI_BASE_URL } from "@/shared/api/strapi";
+import { PageContainer } from "@/shared/components/PageContainer";
 
 
 export function TournamentDetailClient({ id }: { id: string }) {
@@ -136,7 +137,7 @@ export function TournamentDetailClient({ id }: { id: string }) {
                 <ConfirmDeleteModal deleting={deleting} onCancel={() => setConfirmDelete(false)} onConfirm={handleDelete} />
             )}
 
-            <main className="max-w-5xl mx-auto px-3 sm:px-4 pt-4 sm:pt-8 pb-8 space-y-4 sm:space-y-6">
+            <PageContainer className="px-3 sm:px-4 pt-4 sm:pt-8 pb-8 space-y-4 sm:space-y-6">
                 {!tournamentInfo ? (
                     <DetailSkeleton />
                 ) : (
@@ -297,7 +298,7 @@ export function TournamentDetailClient({ id }: { id: string }) {
                         </div>
                     </>
                 )}
-            </main>
+            </PageContainer>
 
             <QRInviteModal
                 showQR={showQR}

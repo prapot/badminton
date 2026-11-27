@@ -6,6 +6,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { isLinePlaceholderEmail } from "@/features/auth/line";
 import RankResultToast from "@/features/ranking/components/RankResultToast";
+import { cn } from "@/shared/utils/utils";
+import { PAGE_WIDTH } from "@/shared/components/PageContainer";
 
 interface User {
     id: number;
@@ -72,7 +74,7 @@ export default function Navbar() {
         <>
             {/* ─── Top Navbar ─── */}
             <nav className="border-b border-white/10 bg-[#0f1923]/80 backdrop-blur-xl sticky top-0 z-50">
-                <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+                <div className={cn(PAGE_WIDTH, "h-16 flex items-center justify-between")}>
                     {/* Left: Hamburger (mobile) + Logo */}
                     <div className="flex items-center gap-3">
                         {/* Hamburger — visible on mobile only */}

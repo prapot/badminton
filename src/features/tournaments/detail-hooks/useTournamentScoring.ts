@@ -1,8 +1,8 @@
 import { useState } from "react";
 import Swal from "sweetalert2";
 import { TournamentInfo, ApiMatch } from "@/features/tournaments/types";
+import { STRAPI_BASE_URL } from "@/shared/api/strapi";
 
-const STRAPI_BASE_URL = process.env.NEXT_PUBLIC_STRAPI_BASE_URL || "http://localhost:1337";
 
 interface ScoringProps {
     id: string;

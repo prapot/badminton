@@ -78,7 +78,7 @@ export default function Navbar() {
                         {/* Hamburger — visible on mobile only */}
                         <button
                             onClick={() => setDrawerOpen(true)}
-                            className="sm:hidden flex flex-col justify-center items-center w-9 h-9 rounded-lg hover:bg-white/10 transition-colors gap-[5px]"
+                            className="lg:hidden flex flex-col justify-center items-center w-9 h-9 rounded-lg hover:bg-white/10 transition-colors gap-[5px]"
                             aria-label="เปิดเมนู"
                         >
                             <span className="block w-5 h-0.5 bg-slate-300 rounded-full" />
@@ -90,16 +90,16 @@ export default function Navbar() {
                             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#2ecc71] to-[#27ae60] flex items-center justify-center text-lg">
                                 🏸
                             </div>
-                            <span className="font-bold text-white text-lg tracking-tight">Badminton Club</span>
+                            <span className="font-bold text-white text-lg tracking-tight whitespace-nowrap">Badminton Club</span>
                         </Link>
 
                         {/* Desktop nav links */}
-                        <div className="hidden sm:flex items-center gap-1 text-sm ml-3">
+                        <div className="hidden lg:flex items-center gap-1 text-sm ml-3">
                             {navLinks.map((link) => (
                                 <Link
                                     key={link.href}
                                     href={link.href}
-                                    className={`px-3 py-1.5 rounded-lg transition-colors ${pathname === link.href
+                                    className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors ${pathname === link.href
                                         ? "text-white bg-white/10 font-medium"
                                         : "text-slate-400 hover:text-white hover:bg-white/5"
                                         }`}
@@ -113,16 +113,18 @@ export default function Navbar() {
                     {/* Right side */}
                     <div className="flex items-center gap-2 min-w-0">
                         {user && (
-                            <div className="text-sm text-slate-400 hidden sm:flex items-center mr-2 min-w-0 max-w-[150px] md:max-w-[250px] lg:max-w-[350px]">
-                                <span className="shrink-0">สวัสดี,&nbsp;</span>
-                                <span className="text-white font-medium truncate">{user.username}</span>
-                                {user.nickname && <span className="text-[11px] text-slate-500 ml-1 shrink-0">({user.nickname})</span>}
+                            // name on line 1, ฉายา on line 2 — each truncates on its own so a long ฉายา can't squeeze the name
+                            <div className="hidden lg:flex flex-col items-end mr-1 min-w-0 max-w-[200px] xl:max-w-[260px] leading-tight">
+                                <span title={user.username} className="max-w-full text-sm text-white font-medium truncate">{user.username}</span>
+                                {user.nickname && (
+                                    <span title={user.nickname} className="max-w-full text-[11px] italic text-amber-200/70 truncate">“{user.nickname}”</span>
+                                )}
                             </div>
                         )}
                         {/* Profile button */}
                         <Link
                             href="/profile"
-                            className="hidden sm:flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-[#2ecc71] to-[#27ae60] text-white font-bold text-sm hover:from-[#3de382] hover:to-[#2ecc71] transition-all shadow-md shadow-green-900/20 overflow-hidden border border-white/10"
+                            className="hidden lg:flex items-center justify-center w-8 h-8 rounded-xl bg-gradient-to-br from-[#2ecc71] to-[#27ae60] text-white font-bold text-sm hover:from-[#3de382] hover:to-[#2ecc71] transition-all shadow-md shadow-green-900/20 overflow-hidden border border-white/10"
                             title="แก้ไขโปรไฟล์"
                         >
                             {user?.picture?.url ? (
@@ -133,7 +135,7 @@ export default function Navbar() {
                         </Link>
                         <button
                             onClick={handleLogout}
-                            className="hidden sm:flex items-center gap-1.5 text-sm text-slate-400 hover:text-white transition-colors px-3 py-1.5 rounded-lg hover:bg-white/5"
+                            className="hidden lg:flex items-center gap-1.5 text-sm text-slate-400 hover:text-white transition-colors px-3 py-1.5 rounded-lg hover:bg-white/5 whitespace-nowrap"
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
@@ -150,13 +152,13 @@ export default function Navbar() {
             {/* Backdrop */}
             <div
                 onClick={() => setDrawerOpen(false)}
-                className={`sm:hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${drawerOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+                className={`lg:hidden fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${drawerOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
                     }`}
             />
 
             {/* Drawer panel */}
             <aside
-                className={`sm:hidden fixed top-0 left-0 h-full w-72 z-[70] bg-[#131e2b] border-r border-white/10 flex flex-col transition-transform duration-300 ease-in-out ${drawerOpen ? "translate-x-0" : "-translate-x-full"
+                className={`lg:hidden fixed top-0 left-0 h-full w-72 z-[70] bg-[#131e2b] border-r border-white/10 flex flex-col transition-transform duration-300 ease-in-out ${drawerOpen ? "translate-x-0" : "-translate-x-full"
                     }`}
             >
                 {/* Drawer header */}

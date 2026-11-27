@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import Swal from "sweetalert2";
 
 import { RegisteredPlayer, ApiMatch } from "../types";
+import { countPlayerMatches, liftToMainGroup, matchPlayerIds, resolveMatchPlayerId } from "../utils/matchCounts";
 import { buildHistory, pickNextMatch, skillScore, Entity } from "../utils/endlessMatchmaking";
 
 export type PairingMode = "auto" | "manual" | "team";
@@ -79,53 +80,25 @@ export function useEndlessModeManager({
     const playersPerTeam = tournamentType === "double" ? 2 : 1;
 
     // ── Compute busy & match counts ───────────────────────────────────────
-    const getUnifiedPlayerId = (tp: any) => tp.user_id?.id || (tp.guest_name ? players.find(p => p.guest_name === tp.guest_name)?.id : null);
+    const getUnifiedPlayerId = (tp: any) => resolveMatchPlayerId(tp, players);
 
     const computeMatchStats = (matches: ApiMatch[]) => {
-        const actualCounts = new Map<number, number>();
         const busy = new Set<number>();
-        const lastPlayed = new Map<number, number>();
-        
-        players.forEach(p => {
-            actualCounts.set(p.id, p.match_offset || 0);
-            lastPlayed.set(p.id, -1);
-        });
+        const lastPlayed = new Map<number, number>(players.map(p => [p.id, -1]));
 
         matches.forEach(m => {
             if (m.match_status === "cancelled") return;
-            const pids = [
-                ...(m.team_a_id?.team_players?.map(getUnifiedPlayerId) || []),
-                ...(m.team_b_id?.team_players?.map(getUnifiedPlayerId) || [])
-            ].filter(Boolean) as number[];
-
+            const pids = matchPlayerIds(m, players);
             pids.forEach(id => {
-                if (actualCounts.has(id)) actualCounts.set(id, actualCounts.get(id)! + 1);
                 // Track the highest match_no they played in
-                if (!lastPlayed.has(id) || (m.match_no > lastPlayed.get(id)!)) {
-                    lastPlayed.set(id, m.match_no);
-                }
+                if (!lastPlayed.has(id) || m.match_no > lastPlayed.get(id)!) lastPlayed.set(id, m.match_no);
             });
-
-            if (m.match_status === "live" || m.match_status === "upcoming") {
-                pids.forEach(id => busy.add(id));
-            }
+            if (m.match_status === "live" || m.match_status === "upcoming") pids.forEach(id => busy.add(id));
         });
 
-        const effectiveCounts = new Map(actualCounts);
-        const playedCounts = Array.from(actualCounts.values()).filter(c => c > 0).sort((a, b) => a - b);
-        if (playedCounts.length > 0) {
-            const median = playedCounts[Math.floor(playedCounts.length / 2)];
-            const mainGroup = playedCounts.filter(c => c >= median - 1);
-            const minPlayed = mainGroup.length > 0 ? Math.min(...mainGroup) : median;
-
-            players.forEach(p => {
-                const actual = actualCounts.get(p.id) || 0;
-                // ให้ผู้เล่นที่ยังไม่เคยลงเล่นเลย (actual === 0) ได้รับสิทธิ์ลงสนามเป็นคิวแรกเสมอ
-                if (actual > 0 && actual < minPlayed) {
-                    effectiveCounts.set(p.id, minPlayed);
-                }
-            });
-        }
+        // Every non-cancelled game counts for the draw; players who never played keep the first slot
+        const actualCounts = countPlayerMatches(players, matches, "scheduled");
+        const effectiveCounts = liftToMainGroup(actualCounts, { includeUnplayed: false });
 
         return { busyPlayerIds: busy, actualPlayerCounts: actualCounts, effectivePlayerCounts: effectiveCounts, lastMatchPlayed: lastPlayed };
     };
@@ -349,8 +322,14 @@ export function useEndlessModeManager({
         const availableEntities: Entity[] = [];
         const usedInTeam = new Set<number>();
 
+        // Only people still in this tournament can be drawn. A permanent team with a member who has left
+        // is no longer a team: the member who stayed goes back into the solo pool.
+        const inGame = new Set(players.map(p => p.id));
+        const intactTeams = permanentTeams.filter(t => t.players.length === 2 && t.players.every(p => inGame.has(p.id)));
+        const intactAssignedIds = new Set(intactTeams.filter(t => t.id !== editingTeamId).flatMap(t => t.players.map(p => p.id)));
+
         if (tournamentType === "double") {
-            permanentTeams.forEach(team => {
+            intactTeams.forEach(team => {
                 // optimisticBusy too: a team that was just sent to court must not be drawn again before the refresh
                 const isAvailable = team.players.every(p => !busyPlayerIds.has(p.id) && !pausedPlayerIds.has(p.id) && !optimisticBusy.has(p.id));
                 if (isAvailable && team.players.length === 2) {
@@ -362,7 +341,7 @@ export function useEndlessModeManager({
         }
 
         availablePlayers.forEach(p => {
-            if (tournamentType === "double" && assignedPlayerIds.has(p.id) && !usedInTeam.has(p.id)) return;
+            if (tournamentType === "double" && intactAssignedIds.has(p.id) && !usedInTeam.has(p.id)) return;
             if (!usedInTeam.has(p.id)) {
                 availableEntities.push({ type: "solo", players: [p], matchCount: effectivePlayerCounts.get(p.id) || 0 });
             }

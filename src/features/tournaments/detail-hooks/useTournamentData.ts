@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { TournamentInfo, ApiMatch, RegisteredPlayer } from "@/features/tournaments/types";
 import { getPusher } from "@/shared/realtime/pusherClient";
+import { countPlayerMatches, liftToMainGroup } from "@/features/tournaments/utils/matchCounts";
 
 const STRAPI_BASE_URL = process.env.NEXT_PUBLIC_STRAPI_BASE_URL || "http://localhost:1337";
 
@@ -53,6 +54,19 @@ function hashString(str: string): number {
     let h = 0;
     for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
     return Math.abs(h) || 1;
+}
+
+function buildTournamentInfo(data: any): TournamentInfo {
+    const f = mapTournamentFields(data);
+    return {
+        name: data.name ?? "",
+        tournament_status: data.tournament_status ?? "upcoming",
+        type: data.type ?? "single",
+        format: data.format ?? "endless_mode",
+        ...f,
+        startDate: f.startDate ?? "",
+        mode: f.mode ?? "ranking",
+    };
 }
 
 function mapTournamentFields(data: any) {
@@ -110,16 +124,7 @@ export function useTournamentData(id: string, jwt: string | null) {
             .then((json) => {
                 if (seq !== infoRequestSeq.current) return;
                 const data = json.data ?? json;
-                const f = mapTournamentFields(data);
-                setTournamentInfo({
-                    name: data.name ?? "",
-                    tournament_status: data.tournament_status ?? "upcoming",
-                    type: data.type ?? "single",
-                    format: data.format ?? "endless_mode",
-                    ...f,
-                    startDate: f.startDate ?? "",
-                    mode: f.mode ?? "ranking",
-                });
+                setTournamentInfo(buildTournamentInfo(data));
                 setError(null);
             })
             .catch((e) => setError(e instanceof Error ? e.message : "fetch failed"));
@@ -234,12 +239,14 @@ export function useTournamentData(id: string, jwt: string | null) {
             if (seq !== infoRequestSeq.current) return;
             const data = json.data ?? json;
             const f = mapTournamentFields(data);
+            // If the initial load was superseded by this refresh (e.g. Pusher connecting mid-load),
+            // there is no previous info to merge into — build it in full instead of dropping the result
             setTournamentInfo((prev) => prev ? {
                 ...prev,
                 ...f,
                 startDate: f.startDate ?? prev.startDate,
                 mode: f.mode ?? prev.mode,
-            } : null);
+            } : buildTournamentInfo(data));
             // Also refresh matches correctly
             await fetchMatches(jwt, data.format);
         } catch (e) {
@@ -262,49 +269,12 @@ export function useTournamentData(id: string, jwt: string | null) {
         }
     }, [tournamentInfo?.players]);
 
+    // Finished games per player (participants list, late-join baseline). See utils/matchCounts.ts
     const playerMatchCounts = useMemo(() => {
-        const counts: Record<number, number> = {};
-
-        // Add manual offsets first
-        tournamentInfo?.players.forEach(p => {
-            counts[p.id] = p.match_offset || 0;
-        });
-
-        // Count only matches that are completed (scored)
-        apiMatches.forEach(match => {
-            if (match.match_status !== "done") return;
-            [match.team_a_id, match.team_b_id].forEach(team => {
-                team?.team_players.forEach((tp: any) => {
-                    if (tp.user_id) {
-                        counts[tp.user_id.id] = (counts[tp.user_id.id] || 0) + 1;
-                    } else if (tp.guest_name) {
-                        const fauxUser = tournamentInfo?.players.find(p => p.guest_name === tp.guest_name && p.is_guest);
-                        if (fauxUser) {
-                            counts[fauxUser.id] = (counts[fauxUser.id] || 0) + 1;
-                        }
-                    }
-                });
-            });
-        });
-
-        if (tournamentInfo?.format === "endless_mode") {
-            const played = Object.values(counts).filter(c => c > 0).sort((a, b) => a - b);
-            if (played.length > 0) {
-                // Find true minimum of the main group
-                const median = played[Math.floor(played.length / 2)];
-                const mainGroup = played.filter(c => c >= median - 1);
-                const trueMin = mainGroup.length > 0 ? Math.min(...mainGroup) : median;
-
-                Object.keys(counts).forEach(idStr => {
-                    const pid = Number(idStr);
-                    if ((counts[pid] || 0) < trueMin) {
-                        counts[pid] = trueMin;
-                    }
-                });
-            }
-        }
-
-        return counts;
+        const players = tournamentInfo?.players ?? [];
+        let counts = countPlayerMatches(players, apiMatches, "done");
+        if (tournamentInfo?.format === "endless_mode") counts = liftToMainGroup(counts, { includeUnplayed: true });
+        return Object.fromEntries(counts) as Record<number, number>;
     }, [apiMatches, tournamentInfo]);
 
     return {

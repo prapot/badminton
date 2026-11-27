@@ -7,6 +7,7 @@ import { buildHistory, pickNextMatch, pairingKey, skillScore, Entity } from "../
 import { playersMissingSkill, withSkillFallback } from "../utils/skillFallback";
 import { promptSkillLevel } from "../utils/skillPrompt";
 import { useLastKnownSkills } from "./useLastKnownSkills";
+import { PreviewTeams } from "../utils/previewSwap";
 
 export type PairingMode = "auto" | "manual" | "team";
 
@@ -63,7 +64,7 @@ export function useEndlessModeManager({
     const [manualTeamA, setManualTeamA] = useState<RegisteredPlayer[]>([]);
     const [manualTeamB, setManualTeamB] = useState<RegisteredPlayer[]>([]);
     const [activeManualTeam, setActiveManualTeam] = useState<"A" | "B">("A");
-    const [previewMatch, setPreviewMatch] = useState<{ teamA: RegisteredPlayer[], teamB: RegisteredPlayer[] } | null>(null);
+    const [previewMatch, setPreviewMatch] = useState<PreviewTeams<RegisteredPlayer> | null>(null);
     const [selectedSwapPlayer, setSelectedSwapPlayer] = useState<number | null>(null);
     const [showPlayerList, setShowPlayerList] = useState(false);
     const [optimisticBusy, setOptimisticBusy] = useState<Set<number>>(new Set());
@@ -209,9 +210,9 @@ export function useEndlessModeManager({
         return blockedPairsSet.has(`${Math.min(p1Id, p2Id)}:${Math.max(p1Id, p2Id)}`);
     };
 
-    // Invalidate stale previewMatch if it contains blocked teammates
+    // Invalidate stale previewMatch if it contains blocked teammates (unless the user confirmed that swap)
     useEffect(() => {
-        if (previewMatch && tournamentType === "double") {
+        if (previewMatch && !previewMatch.allowBlocked && tournamentType === "double") {
             const isBlockedA = isBlockedTeammates(previewMatch.teamA[0]?.id, previewMatch.teamA[1]?.id);
             const isBlockedB = isBlockedTeammates(previewMatch.teamB[0]?.id, previewMatch.teamB[1]?.id);
             if (isBlockedA || isBlockedB) {

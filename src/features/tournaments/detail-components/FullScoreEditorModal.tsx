@@ -1,7 +1,11 @@
+"use client";
+
+import { useEffect } from "react";
+import { X } from "lucide-react";
+import { cn } from "@/shared/utils/utils";
 import { ApiMatch, TournamentInfo } from "../types";
-import Swal from "sweetalert2";
-import Image from 'next/image';
-import SkillBadge from "../components/SkillBadge";
+import { SCORE_PROBLEM_TEXT, Side, scoreProblem, sidePlayers } from "../utils/matchView";
+import PlayerLine from "./match/PlayerLine";
 
 interface FullScoreEditorModalProps {
     match: ApiMatch;
@@ -15,224 +19,130 @@ interface FullScoreEditorModalProps {
     savingScore: boolean;
     tournamentInfo: TournamentInfo | null;
     STRAPI_BASE_URL: string;
+    userId?: number;
 }
 
+const MAX_SCORE = 30;
+const clamp = (v: number) => Math.max(0, Math.min(MAX_SCORE, Number.isFinite(v) ? Math.round(v) : 0));
+
+/**
+ * Score sheet: a bottom sheet on phones, a centred dialog on wider screens.
+ * Teams top and bottom (names wrap), each with − / + and 15 / 21 shortcuts.
+ */
 export default function FullScoreEditorModal({
-    match,
-    onClose,
-    onSave,
-    onCancelMatch,
-    scoreA,
-    setScoreA,
-    scoreB,
-    setScoreB,
-    savingScore,
-    tournamentInfo,
-    STRAPI_BASE_URL
+    match, onClose, onSave, onCancelMatch, scoreA, setScoreA, scoreB, setScoreB,
+    savingScore, tournamentInfo, STRAPI_BASE_URL, userId,
 }: FullScoreEditorModalProps) {
     const isCompleted = match.match_status === "done";
+    const problem = scoreProblem(scoreA, scoreB);
+    const winner: Side | null = problem ? null : scoreA > scoreB ? "A" : "B";
+    const roster = tournamentInfo?.players ?? [];
+    const showRank = tournamentInfo?.mode === "ranking";
 
+    // Esc closes, like any dialog
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    }, [onClose]);
 
-    const handleConfirmSave = () => {
-        if (scoreA < 15 && scoreB < 15) {
-            Swal.fire({
-                title: 'คะแนนไม่ถูกต้อง',
-                text: 'คะแนนผู้ชนะต้องถึง 15 แต้มเป็นอย่างน้อย ตามกติกา!',
-                icon: 'warning',
-                confirmButtonColor: '#2ecc71',
-                background: '#1a2535',
-                color: '#fff'
-            });
-            return;
-        }
-        if (scoreA === scoreB) {
-            Swal.fire({
-                title: 'คะแนนไม่ถูกต้อง',
-                text: 'ผลการแข่งขันห้ามเสมอ! ต้องมีผู้ชนะเพียงฝั่งเดียว',
-                icon: 'warning',
-                confirmButtonColor: '#2ecc71',
-                background: '#1a2535',
-                color: '#fff'
-            });
-            return;
-        }
-        onSave();
+    const teamRow = (side: Side) => {
+        const score = side === "A" ? scoreA : scoreB;
+        const setScore = side === "A" ? setScoreA : setScoreB;
+        const players = sidePlayers(match, side, roster, userId, STRAPI_BASE_URL);
+        const label = side === "A" ? "ทีมบน" : "ทีมล่าง";
+        const won = winner === side;
+
+        return (
+            <div className={cn("grid grid-cols-[minmax(0,1fr)_132px] gap-2.5 items-center rounded-2xl border p-3 transition-colors",
+                won ? "bg-[#2ecc71]/[0.08] border-[#2ecc71]/45" : "bg-white/[0.03] border-white/[0.08]")}>
+                <div className="flex flex-col gap-2 min-w-0">
+                    {players.length > 0
+                        ? players.map(p => <PlayerLine key={p.key} player={p} showRank={showRank} size="sm" />)
+                        : <span className="text-sm text-slate-400">พักรอบ</span>}
+                    {won && <span className="self-start text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#2ecc71]/20 text-[#4ade80]">ชนะ</span>}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                    <div className="grid grid-cols-[40px_1fr_40px] items-center h-14 rounded-xl bg-black/30 border border-white/[0.12]">
+                        <button type="button" onClick={() => setScore(clamp(score - 1))} aria-label={`ลดแต้ม${label}`}
+                            className="h-14 text-2xl text-slate-300 hover:text-white active:scale-90 transition-transform">−</button>
+                        <input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            max={MAX_SCORE}
+                            value={score}
+                            onChange={e => setScore(clamp(Number(e.target.value)))}
+                            onFocus={e => e.target.select()}
+                            aria-label={`แต้ม${label}`}
+                            className="w-full bg-transparent text-center text-[28px] font-black text-white tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                        />
+                        <button type="button" onClick={() => setScore(clamp(score + 1))} aria-label={`เพิ่มแต้ม${label}`}
+                            className="h-14 text-2xl text-slate-300 hover:text-white active:scale-90 transition-transform">+</button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                        {[15, 21].map(v => (
+                            <button key={v} type="button" onClick={() => setScore(v)} aria-label={`${label} ${v} แต้ม`}
+                                className={cn("h-9 rounded-lg border text-[13px] font-semibold transition-colors",
+                                    score === v ? "bg-white/15 border-white/25 text-white" : "bg-white/[0.04] border-white/[0.12] text-slate-300 hover:bg-white/10")}>
+                                {v}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            </div>
+        );
     };
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-start sm:items-center justify-center p-4 overflow-y-auto bg-black/80 backdrop-blur-md animate-in fade-in duration-300">
-            <div className="absolute inset-0" onClick={onClose} />
-            <div className="relative z-10 w-full max-w-2xl bg-gradient-to-b from-[#1a2535] to-[#0f1923] border border-white/10 rounded-[2.5rem] p-6 sm:p-10 my-auto shadow-[0_0_60px_rgba(0,0,0,0.9)] flex flex-col gap-8 animate-in zoom-in-95 fade-in duration-300 fill-mode-both" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4">
+            <div className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200" onClick={onClose} />
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="score-sheet-title"
+                className="relative z-10 w-full sm:max-w-md max-h-[92dvh] flex flex-col rounded-t-[22px] sm:rounded-[22px] bg-[#141f2e] border-t sm:border border-white/[0.12] shadow-2xl animate-in slide-in-from-bottom-8 sm:zoom-in-95 fade-in duration-200"
+            >
+                <div className="sm:hidden self-center mt-2.5 w-10 h-1 rounded-full bg-white/25" aria-hidden="true" />
 
-                {/* Header */}
-                <div className="text-center space-y-3">
-                    <h3 className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-[#2ecc71] via-[#3498db] to-[#2ecc71] animate-gradient-x p-1">
-                        {isCompleted ? "แก้ไขผลการแข่งขัน" : "บันทึกผลการแข่งขัน"}
-                    </h3>
-                    <div className="inline-flex items-center gap-3 bg-white/5 border border-white/10 px-4 py-1.5 rounded-full backdrop-blur-md">
-                        <span className="text-xs font-black tracking-widest text-[#3498db]">แมตช์ #{match.match_no}</span>
+                <div className="flex items-start justify-between gap-3 px-4 pt-3 pb-2">
+                    <div>
+                        <h2 id="score-sheet-title" className="text-lg font-bold text-white">{isCompleted ? "แก้ไขผล" : "บันทึกผล"}</h2>
+                        <p className="text-xs text-slate-400">แมตช์ #{match.match_no} · ผู้ชนะต้องได้อย่างน้อย 15 แต้ม</p>
                     </div>
+                    <button onClick={onClose} aria-label="ปิด"
+                        className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl border border-white/[0.12] text-slate-300 hover:bg-white/5">
+                        <X size={18} />
+                    </button>
                 </div>
 
-                {/* Score Inputs Area */}
-                <div className="flex flex-col sm:grid sm:grid-cols-[1fr,auto,1fr] items-stretch sm:items-center gap-6 sm:gap-10 bg-black/40 p-6 sm:p-10 rounded-[2rem] border border-white/5 relative overflow-hidden group">
-                    <div className="absolute inset-0 bg-blue-500/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
-
-                    {/* Team A */}
-                    <div className="flex-1 flex flex-col gap-6 items-center min-w-0">
-                        <div className="flex flex-col gap-3 w-full">
-                            {(match.team_a_id?.team_players || []).map((tp, idx) => {
-                                const uFromTp = tp.user_id || (tp.guest_name ? { id: 0, username: tp.guest_name, picture: null, rankings: [] } : null);
-                                const u = uFromTp ? (tournamentInfo?.players?.find(p => (tp.user_id && p.id === tp.user_id.id) || (tp.guest_name && p.is_guest && p.guest_name === tp.guest_name)) || uFromTp) : null;
-                                if (!u) return null;
-                                const pUrl = u.picture?.url ? (u.picture.url.startsWith("http") ? u.picture.url : `${STRAPI_BASE_URL}${u.picture.url}`) : null;
-                                return (
-                                    <div key={idx} className="flex items-center gap-3 bg-white/5 p-3 rounded-2xl border border-white/5 hover:border-white/10 transition-all">
-                                        <div className="w-12 h-12 rounded-full bg-slate-800 shrink-0 overflow-hidden border-2 border-[#2ecc71]/30 flex items-center justify-center shadow-lg">
-                                            {pUrl ? <Image src={pUrl} alt={u.username} width={32} height={32} className="w-full h-full object-cover" /> : <span className="text-sm font-bold text-slate-400">{u.username.charAt(0).toUpperCase()}</span>}
-                                        </div>
-                                        <div className="min-w-0 flex flex-col justify-center">
-                                            <div className="flex items-center gap-1.5 min-w-0">
-                                                <p className="font-bold text-sm text-white truncate">{u.username}</p>
-                                                {(u as any).skill_level && <div className="shrink-0"><SkillBadge skillLevel={(u as any).skill_level} showLabel={false} /></div>}
-                                            </div>
-                                            {(u as any).nickname && <p className="text-[11px] text-slate-400 font-medium truncate mt-0.5">{(u as any).nickname}</p>}
-                                            <p className="text-[10px] text-slate-500 font-medium mt-1">TEAM {match.team_a_id?.team_no}</p>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-
-                        <div className="w-full space-y-4">
-                            <div className="relative group/input flex items-center">
-                                <button
-                                    onClick={() => setScoreA(Math.max(0, scoreA - 1))}
-                                    className="absolute left-2 w-12 h-12 rounded-2xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 flex items-center justify-center text-3xl font-black transition-all active:scale-75 select-none"
-                                >
-                                    −
-                                </button>
-                                <input
-                                    type="number"
-                                    className="w-full text-center text-6xl font-black bg-[#0f1923] border-4 border-white/10 rounded-3xl py-6 text-white focus:outline-none focus:border-[#2ecc71] focus:ring-4 focus:ring-[#2ecc71]/10 transition-all font-mono shadow-inner [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                    value={scoreA}
-                                    onChange={e => setScoreA(Math.max(0, +e.target.value))}
-                                    onFocus={e => e.target.select()}
-                                    inputMode="numeric"
-                                />
-                                <button
-                                    onClick={() => setScoreA(scoreA + 1)}
-                                    className="absolute right-2 w-12 h-12 rounded-2xl bg-[#2ecc71]/10 hover:bg-[#2ecc71]/20 text-[#2ecc71] border border-[#2ecc71]/20 flex items-center justify-center text-3xl font-black transition-all active:scale-75 select-none"
-                                >
-                                    +
-                                </button>
-                            </div>
-                            <div className="grid grid-cols-2 gap-3">
-                                <button onClick={() => setScoreA(15)} className="py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-black text-slate-400 hover:text-[#2ecc71] transition-all">SCORE 15</button>
-                                <button onClick={() => setScoreA(21)} className="py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-black text-slate-400 hover:text-[#2ecc71] transition-all">SCORE 21</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="flex flex-col items-center justify-center shrink-0">
-                        <span className="text-slate-700 font-black text-4xl opacity-50">VS</span>
-                    </div>
-
-                    {/* Team B */}
-                    <div className="flex-1 flex flex-col gap-6 items-center min-w-0">
-                        <div className="flex flex-col gap-3 w-full">
-                            {(match.team_b_id?.team_players || []).map((tp, idx) => {
-                                const uFromTp = tp.user_id || (tp.guest_name ? { id: 0, username: tp.guest_name, picture: null, rankings: [] } : null);
-                                const u = uFromTp ? (tournamentInfo?.players?.find(p => (tp.user_id && p.id === tp.user_id.id) || (tp.guest_name && p.is_guest && p.guest_name === tp.guest_name)) || uFromTp) : null;
-                                if (!u) return null;
-                                const pUrl = u.picture?.url ? (u.picture.url.startsWith("http") ? u.picture.url : `${STRAPI_BASE_URL}${u.picture.url}`) : null;
-                                return (
-                                    <div key={idx} className="flex items-center gap-3 bg-white/5 p-3 rounded-2xl border border-white/5 hover:border-white/10 transition-all">
-                                        <div className="w-12 h-12 rounded-full bg-slate-800 shrink-0 overflow-hidden border-2 border-[#3498db]/30 flex items-center justify-center shadow-lg">
-                                            {pUrl ? <Image src={pUrl} alt={u.username} width={32} height={32} className="w-full h-full object-cover" /> : <span className="text-sm font-bold text-slate-400">{u.username.charAt(0).toUpperCase()}</span>}
-                                        </div>
-                                        <div className="min-w-0 flex flex-col justify-center">
-                                            <div className="flex items-center gap-1.5 min-w-0">
-                                                <p className="font-bold text-sm text-white truncate">{u.username}</p>
-                                                {(u as any).skill_level && <div className="shrink-0"><SkillBadge skillLevel={(u as any).skill_level} showLabel={false} /></div>}
-                                            </div>
-                                            {(u as any).nickname && <p className="text-[11px] text-slate-400 font-medium truncate mt-0.5">{(u as any).nickname}</p>}
-                                            <p className="text-[10px] text-slate-500 font-medium mt-1">TEAM {match.team_b_id?.team_no}</p>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                            {!match.team_b_id && (
-                                <div className="h-14 flex items-center justify-center bg-white/5 border border-dashed border-white/10 rounded-2xl">
-                                    <p className="text-xs font-bold text-slate-500 italic">พักรอบ</p>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="w-full space-y-4">
-                            <div className="relative group/input flex items-center">
-                                <button
-                                    onClick={() => setScoreB(Math.max(0, scoreB - 1))}
-                                    className="absolute left-2 w-12 h-12 rounded-2xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 flex items-center justify-center text-3xl font-black transition-all active:scale-75 select-none"
-                                >
-                                    −
-                                </button>
-                                <input
-                                    type="number"
-                                    className="w-full text-center text-6xl font-black bg-[#0f1923] border-4 border-white/10 rounded-3xl py-6 text-white focus:outline-none focus:border-[#3498db] focus:ring-4 focus:ring-[#3498db]/10 transition-all font-mono shadow-inner [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                    value={scoreB}
-                                    onChange={e => setScoreB(Math.max(0, +e.target.value))}
-                                    onFocus={e => e.target.select()}
-                                    inputMode="numeric"
-                                />
-                                <button
-                                    onClick={() => setScoreB(scoreB + 1)}
-                                    className="absolute right-2 w-12 h-12 rounded-2xl bg-[#3498db]/10 hover:bg-[#3498db]/20 text-[#3498db] border border-[#3498db]/20 flex items-center justify-center text-3xl font-black transition-all active:scale-75 select-none"
-                                >
-                                    +
-                                </button>
-                            </div>
-                            <div className="grid grid-cols-2 gap-3">
-                                <button onClick={() => setScoreB(15)} className="py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-black text-slate-400 hover:text-[#3498db] transition-all">SCORE 15</button>
-                                <button onClick={() => setScoreB(21)} className="py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-xs font-black text-slate-400 hover:text-[#3498db] transition-all">SCORE 21</button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-
-                {/* Actions */}
-                <div className="flex flex-col gap-3 pt-2">
+                <div className="flex-1 overflow-y-auto px-4 space-y-2">
+                    {teamRow("A")}
+                    {teamRow("B")}
+                    <p role="status" className="min-h-5 text-[13px] text-rose-300">
+                        {problem && (scoreA > 0 || scoreB > 0) ? SCORE_PROBLEM_TEXT[problem] : ""}
+                    </p>
                     {isCompleted && tournamentInfo?.mode === "ranking" && (
-                        <p className="text-[10px] text-orange-400/70 text-center font-medium italic mb-1">
-                            ⚠️ การแก้ไขผลคะแนนที่จบไปแล้วในโหมด Ranking อาจทำให้สถิติ RP ไม่ตรงตามความเป็นจริง
+                        <p className="text-xs text-amber-300/90 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-2">
+                            แก้ผลที่จบแล้วในโหมด Ranking ระบบจะคำนวณ RP ของแมตช์นี้ใหม่
                         </p>
                     )}
-                    <div className="flex flex-col sm:flex-row gap-4">
-                        <button onClick={onClose}
-                            className="flex-1 py-4 sm:py-5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-400 font-bold transition-all text-sm uppercase tracking-widest order-2 sm:order-1">
-                            ยกเลิก
-                        </button>
-                        <button
-                            onClick={handleConfirmSave}
-                            disabled={savingScore}
-                            className="flex-[2] py-4 sm:py-5 rounded-2xl bg-gradient-to-r from-[#2ecc71] to-[#27ae60] hover:scale-[1.02] active:scale-95 shadow-[0_10px_30px_rgba(46,204,113,0.3)] text-white font-black transition-all disabled:opacity-50 text-base uppercase tracking-widest flex items-center justify-center gap-3 order-1 sm:order-2">
-                            {savingScore ? (
-                                <><svg className="animate-spin w-5 h-5 text-white" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg><span>กำลังบันทึก...</span></>
-                            ) : <><span>บันทึกผลการแข่ง</span><span className="text-xl">✅</span></>}
-                        </button>
-                    </div>
+                </div>
 
-                    {/* Cancel Match Option */}
+                <div className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-white/[0.06] mt-2 space-y-1">
+                    <button
+                        onClick={onSave}
+                        disabled={!!problem || savingScore}
+                        className="w-full min-h-[52px] rounded-[14px] bg-[#2ecc71] hover:bg-[#3ee083] text-[#052e16] text-base font-bold active:scale-[0.98] transition-all disabled:bg-white/[0.08] disabled:text-slate-400 disabled:active:scale-100"
+                    >
+                        {savingScore ? "กำลังบันทึก..." : `บันทึกผล ${scoreA}–${scoreB}`}
+                    </button>
                     <button
                         onClick={onCancelMatch}
                         disabled={savingScore}
-                        className="w-full py-3 rounded-xl text-red-400/50 hover:text-red-400 hover:bg-red-500/10 border border-transparent hover:border-red-500/20 text-[10px] font-bold uppercase tracking-[0.2em] transition-all flex items-center justify-center gap-2"
+                        className="w-full min-h-11 rounded-xl text-sm text-rose-300 hover:bg-rose-500/10 transition-colors disabled:opacity-50"
                     >
-                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-                        </svg>
-                        ยกเลิกแมตช์การแข่งขันนี้ (Cancel Match)
+                        ยกเลิกแมตช์นี้
                     </button>
                 </div>
             </div>

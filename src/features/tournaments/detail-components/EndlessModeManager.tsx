@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import RankBadge from "../components/RankBadge";
 import SkillBadge from "../components/SkillBadge";
-import { RegisteredPlayer, ApiMatch } from "../types";
+import { RegisteredPlayer } from "../types";
 
 export type PairingMode = "auto" | "manual";
 
@@ -15,6 +15,10 @@ export interface PermanentTeam {
 
 
 import { useEndlessModeManager, UseEndlessModeManagerProps } from "../hooks/useEndlessModeManager";
+import { matchesSinceLastPlayed } from "../utils/matchView";
+import { hasBlockedTeammates, swapPreviewPlayers } from "../utils/previewSwap";
+import Swal from "sweetalert2";
+import MyStatusCard from "./MyStatusCard";
 
 
 const TEAM_COLORS = [
@@ -28,7 +32,12 @@ const TEAM_COLORS = [
     { bg: "bg-teal-500/10", border: "border-teal-500/20", text: "text-teal-400" },
 ];
 
-export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
+interface EndlessModeManagerProps extends UseEndlessModeManagerProps {
+    /** Show my waiting/paused card above the draw (joined and not on court) */
+    showMyStatus?: boolean;
+}
+
+export default function EndlessModeManager({ showMyStatus = false, ...props }: EndlessModeManagerProps) {
     const {
         tournamentType, players, userId, jwt, pausedPlayerIds, tournamentMode
     } = props;
@@ -43,7 +52,7 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
         selectedSwapPlayer, setSelectedSwapPlayer,
         showPlayerList, setShowPlayerList,
         permanentTeams,
-        selectedForNew, setSelectedForNew,
+        selectedForNew,
         editingTeamId,
         playersPerTeam,
         busyPlayerIds, actualPlayerCounts,
@@ -68,216 +77,141 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
 
     const [isTeamBuilderOpen, setIsTeamBuilderOpen] = useState(false);
 
-    useEffect(() => {
-        if (editingTeamId) {
-            setIsTeamBuilderOpen(true);
+    // Editing a team always shows the builder
+    const builderOpen = isTeamBuilderOpen || !!editingTeamId;
+
+    const me = userId ? players.find(p => p.id === userId) : undefined;
+
+    // Tap one player, then one on the other team, to swap them.
+    // A swap that puts a duel pair on the same team asks first (without saying who).
+    const tapPreviewPlayer = async (side: "A" | "B", id: number) => {
+        if (!previewMatch) return;
+        const other = side === "A" ? previewMatch.teamB : previewMatch.teamA;
+        if (selectedSwapPlayer === null || selectedSwapPlayer === id || !other.some(x => x.id === selectedSwapPlayer)) {
+            setSelectedSwapPlayer(selectedSwapPlayer === id ? null : id);
+            return;
         }
-    }, [editingTeamId]);
+        const swapped = side === "A"
+            ? swapPreviewPlayers(previewMatch, id, selectedSwapPlayer)
+            : swapPreviewPlayers(previewMatch, selectedSwapPlayer, id);
+        setSelectedSwapPlayer(null);
+        if (!swapped) return;
+
+        if (tournamentType === "double" && hasBlockedTeammates(swapped, isBlockedTeammates)) {
+            const res = await Swal.fire({
+                title: "มีคู่ท้าดวลอยู่",
+                text: "การสลับนี้จะทำให้คู่ท้าดวลอยู่ทีมเดียวกัน ยืนยันการสลับหรือไม่?",
+                icon: "warning",
+                showCancelButton: true,
+                confirmButtonText: "ยืนยันสลับ",
+                cancelButtonText: "ไม่สลับ",
+                confirmButtonColor: "#2ecc71",
+                cancelButtonColor: "#64748b",
+                background: "#1a2535",
+                color: "#f1f5f9",
+            });
+            if (!res.isConfirmed) return;
+            setPreviewMatch({ ...swapped, allowBlocked: true });
+            return;
+        }
+        setPreviewMatch(swapped);
+    };
+
+    const previewTeam = (side: "A" | "B", team: RegisteredPlayer[]) => (
+        <div className={`flex flex-col gap-1.5 px-3.5 py-2.5 ${side === "B" ? "border-t border-white/[0.07]" : ""}`}>
+            {team.map(p => (
+                <button
+                    key={p.id}
+                    onClick={() => tapPreviewPlayer(side, p.id)}
+                    aria-pressed={selectedSwapPlayer === p.id}
+                    className={`w-full flex items-start gap-2.5 text-left rounded-xl px-2 py-1.5 -mx-2 transition-all ${selectedSwapPlayer === p.id ? "bg-amber-400/15 ring-2 ring-amber-400/60" : "hover:bg-white/[0.04]"}`}
+                >
+                    <span className={`shrink-0 w-8 h-8 rounded-full bg-slate-800 border flex items-center justify-center text-xs font-bold ${p.id === userId ? "border-amber-400/80 text-amber-300" : "border-white/10 text-slate-400"}`} aria-hidden="true">
+                        {p.username.charAt(0).toUpperCase()}
+                    </span>
+                    <span className="min-w-0 flex-1 pt-1">
+                        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                            <span className={`text-[15px] leading-snug [overflow-wrap:anywhere] ${p.id === userId ? "font-bold text-amber-300" : "font-medium text-slate-100"}`}>{p.username}</span>
+                            {p.id === userId && <span className="text-[11px] font-black px-1.5 rounded-md bg-amber-400 text-slate-900">คุณ</span>}
+                            {p.skill_level && <SkillBadge skillLevel={p.skill_level} showLabel={false} />}
+                            {tournamentMode === 'ranking' && <RankBadge rank={p.rankings?.[0]?.rank} stars={p.rankings?.[0]?.stars} showName={false} showStars={false} size="sm" />}
+                        </span>
+                        <span className="block mt-0.5 text-[11px] text-slate-400">เล่นแล้ว {actualPlayerCounts.get(p.id) || 0} เกม</span>
+                    </span>
+                </button>
+            ))}
+        </div>
+    );
 
     return (
-        <div id="endless-manager" className="bg-gradient-to-br from-indigo-950/70 to-slate-900/90 border border-indigo-500/20 rounded-2xl overflow-hidden shadow-xl relative">
-            {/* Decorative glow */}
-            <div className="pointer-events-none absolute top-0 right-0 w-48 h-48 bg-indigo-500/5 rounded-full blur-3xl -mr-24 -mt-24" />
-
-            <div className="relative z-10">
+        <div className="space-y-4">
+            {showMyStatus && me && (
+                <MyStatusCard
+                    me={me}
+                    strapiBase={props.STRAPI_BASE_URL}
+                    isPaused={pausedPlayerIds.has(me.id)}
+                    gamesPlayed={actualPlayerCounts.get(me.id) || 0}
+                    waitingFor={matchesSinceLastPlayed(props.apiMatches, me.id)}
+                    onTogglePause={() => handleTogglePause(me)}
+                />
+            )}
+        <section id="endless-manager" aria-label="สุ่มคู่ถัดไป" className="rounded-2xl border border-[#2ecc71]/40 bg-[#2ecc71]/[0.06] overflow-hidden">
+            <div>
 
                 {/* ── Header ── */}
-                <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b border-white/5">
-                    <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-xl bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center shrink-0">
-                            <span className="text-lg">♾️</span>
-                        </div>
-                        <div>
-                            <h2 className="text-sm font-black text-white leading-tight">โหมดไร้สิ้นสุด</h2>
-                            <p className="text-[11px] text-slate-500 leading-tight">เน้นคนเล่นน้อยได้ลงก่อน</p>
-                        </div>
-                    </div>
-                    {/* Available count pill */}
-                    <div className="flex flex-col items-end">
-                        <span className="text-[11px] text-slate-600 uppercase tracking-widest">พร้อมเล่น</span>
-                        <span className="text-base font-black leading-tight">
-                            <span className={availableCount === 0 ? "text-red-400" : "text-green-400"}>{availableCount}</span>
-                            <span className="text-slate-600 text-xs font-normal">/{totalCount}</span>
-                        </span>
-                    </div>
+                <div className="flex items-center justify-between gap-2 px-3.5 pt-3.5 pb-2">
+                    <h2 className="text-base font-bold text-white">สุ่มคู่ถัดไป</h2>
+                    <span className="text-xs text-slate-400">
+                        ว่าง <span className={availableCount === 0 ? "text-rose-300" : "text-[#4ade80] font-bold"}>{availableCount}</span>/{totalCount}
+                        {pausedPlayerIds.size > 0 && <> · พัก {pausedPlayerIds.size}</>}
+                    </span>
                 </div>
 
                 {/* ══════════════════ MATCHMAKER ══════════════════ */}
-                <div className="px-4 pb-4 pt-4 space-y-2">
+                <div className="px-3.5 pb-3.5 space-y-2">
                     {/* Tab Switcher */}
-                    <div className="flex bg-white/5 rounded-xl p-1 mb-3 gap-1">
-                        <button
-                            onClick={() => setPairingMode('auto')}
-                            className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${pairingMode === 'auto' ? 'bg-indigo-500 text-white shadow-md' : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'}`}
-                        >
-                            🎲 สุ่มอัตโนมัติ
-                        </button>
-                        <button
-                            onClick={() => { setPairingMode('manual'); setPreviewMatch(null); }}
-                            className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${pairingMode === 'manual' ? 'bg-indigo-500 text-white shadow-md' : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'}`}
-                        >
-                            ✍️ จัดคู่เอง
-                        </button>
-                        <button
-                            onClick={() => { setPairingMode('team'); setPreviewMatch(null); }}
-                            className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${pairingMode === 'team' ? 'bg-amber-500 text-white shadow-md shadow-amber-500/20' : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'}`}
-                        >
-                            🛡️ ทีมถาวร
-                        </button>
+                    <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-black/20 mb-3">
+                        {([["auto", "สุ่ม"], ["manual", "จัดเอง"], ["team", "คู่ประจำ"]] as const).map(([mode, label]) => (
+                            <button
+                                key={mode}
+                                onClick={() => { setPairingMode(mode); if (mode !== "auto") setPreviewMatch(null); }}
+                                aria-pressed={pairingMode === mode}
+                                className={`min-h-10 rounded-lg text-[13px] transition-all ${pairingMode === mode ? "bg-white/[0.12] text-white font-bold" : "text-slate-400 hover:text-slate-200"}`}
+                            >
+                                {label}
+                            </button>
+                        ))}
                     </div>
 
                     {/* Preview Match Card */}
                     {pairingMode === 'auto' && previewMatch && (
-                        <div className="mb-4 animate-in fade-in slide-in-from-top-4 duration-300">
-                            <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-2xl overflow-hidden shadow-lg shadow-indigo-500/10">
-                                <div className="px-4 py-2.5 bg-indigo-500/20 border-b border-indigo-500/20 flex justify-between items-center">
-                                    <span className="text-[11px] font-black text-indigo-300 uppercase tracking-widest">🏸 คู่แข่งขันถัดไป <span className="text-[11px] font-normal text-indigo-400 ml-2">(แตะ 2 ครั้งเพื่อสลับตัว)</span></span>
-                                    <button onClick={() => { setPreviewMatch(null); setSelectedSwapPlayer(null); }} className="w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-all active:scale-90">✕</button>
-                                </div>
-                                <div className="p-3 space-y-3">
-                                    {/* Team A */}
-                                    <div>
-                                        <div className="text-[11px] text-indigo-400 uppercase font-black mb-2 tracking-[0.2em] px-1">ทีม A</div>
-                                        <div className="space-y-2">
-                                            {previewMatch.teamA.map(p => (
-                                                <div
-                                                    key={p.id}
-                                                    onClick={() => {
-                                                        if (selectedSwapPlayer === p.id) {
-                                                            setSelectedSwapPlayer(null);
-                                                        } else if (selectedSwapPlayer && previewMatch.teamB.some(b => b.id === selectedSwapPlayer)) {
-                                                            const newTeamA = [...previewMatch.teamA];
-                                                            const newTeamB = [...previewMatch.teamB];
-                                                            const indexA = newTeamA.findIndex(a => a.id === p.id);
-                                                            const indexB = newTeamB.findIndex(b => b.id === selectedSwapPlayer);
-                                                            const temp = newTeamA[indexA];
-                                                            newTeamA[indexA] = newTeamB[indexB];
-                                                            newTeamB[indexB] = temp;
-
-                                                            // Stealth Block Check: Silent prevention of swapping blocked players together
-                                                            if (tournamentType === "double" && newTeamA[1] && newTeamB[1] && (
-                                                                isBlockedTeammates(newTeamA[0].id, newTeamA[1].id) ||
-                                                                isBlockedTeammates(newTeamB[0].id, newTeamB[1].id)
-                                                            )) {
-                                                                setSelectedSwapPlayer(null);
-                                                                return;
-                                                            }
-
-                                                            setPreviewMatch({ ...previewMatch, teamA: newTeamA, teamB: newTeamB });
-                                                            setSelectedSwapPlayer(null);
-                                                        } else {
-                                                            setSelectedSwapPlayer(p.id);
-                                                        }
-                                                    }}
-                                                    className={`flex items-center gap-3 py-2.5 px-4 rounded-2xl border shadow-inner cursor-pointer transition-all active:scale-[0.98] ${selectedSwapPlayer === p.id
-                                                        ? "bg-yellow-500/20 border-yellow-400 ring-2 ring-yellow-400/50 shadow-yellow-500/20"
-                                                        : "bg-white/[0.04] border-white/[0.06] hover:bg-white/[0.08]"
-                                                        }`}
-                                                >
-                                                    <div className="flex-1 min-w-0">
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                                                <span className="text-sm font-bold text-white truncate">{p.username}</span>
-                                                                {p.skill_level && <SkillBadge skillLevel={p.skill_level} showLabel={false} />}
-                                                            </div>
-                                                            {p.nickname && <span className="text-[11px] text-slate-400 font-medium truncate mt-0.5">{p.nickname}</span>}
-                                                            <span className="text-[11px] text-slate-500 font-bold shrink-0">{actualPlayerCounts.get(p.id) || 0} แมตช์</span>
-                                                        </div>
-                                                        <div className="mt-1 flex items-center gap-2">
-                                                            {tournamentMode === 'ranking' && <RankBadge rank={p.rankings?.[0]?.rank} stars={p.rankings?.[0]?.stars} showName={true} size="sm" />}
-                                                        </div>
-                                                    </div>
-                                                    <div className="shrink-0 text-slate-500 opacity-50 text-xs">↕️</div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    {/* VS Divider */}
-                                    <div className="py-2 flex items-center gap-3">
-                                        <div className="flex-1 h-px bg-gradient-to-r from-transparent via-indigo-500/40 to-transparent" />
-                                        <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-[11px] font-black text-white shadow-xl shadow-indigo-500/20 rotate-45">
-                                            <span className="-rotate-45">VS</span>
-                                        </div>
-                                        <div className="flex-1 h-px bg-gradient-to-r from-transparent via-indigo-500/40 to-transparent" />
-                                    </div>
-
-                                    {/* Team B */}
-                                    <div>
-                                        <div className="text-[11px] text-indigo-400 uppercase font-black mb-2 tracking-[0.2em] px-1">ทีม B</div>
-                                        <div className="space-y-2">
-                                            {previewMatch.teamB.map(p => (
-                                                <div
-                                                    key={p.id}
-                                                    onClick={() => {
-                                                        if (selectedSwapPlayer === p.id) {
-                                                            setSelectedSwapPlayer(null);
-                                                        } else if (selectedSwapPlayer && previewMatch.teamA.some(a => a.id === selectedSwapPlayer)) {
-                                                            const newTeamA = [...previewMatch.teamA];
-                                                            const newTeamB = [...previewMatch.teamB];
-                                                            const indexB = newTeamB.findIndex(b => b.id === p.id);
-                                                            const indexA = newTeamA.findIndex(a => a.id === selectedSwapPlayer);
-                                                            const temp = newTeamB[indexB];
-                                                            newTeamB[indexB] = newTeamA[indexA];
-                                                            newTeamA[indexA] = temp;
-
-                                                            // Stealth Block Check: Silent prevention of swapping blocked players together
-                                                            if (tournamentType === "double" && newTeamA[1] && newTeamB[1] && (
-                                                                isBlockedTeammates(newTeamA[0].id, newTeamA[1].id) ||
-                                                                isBlockedTeammates(newTeamB[0].id, newTeamB[1].id)
-                                                            )) {
-                                                                setSelectedSwapPlayer(null);
-                                                                return;
-                                                            }
-
-                                                            setPreviewMatch({ ...previewMatch, teamA: newTeamA, teamB: newTeamB });
-                                                            setSelectedSwapPlayer(null);
-                                                        } else {
-                                                            setSelectedSwapPlayer(p.id);
-                                                        }
-                                                    }}
-                                                    className={`flex items-center gap-3 py-2.5 px-4 rounded-2xl border shadow-inner cursor-pointer transition-all active:scale-[0.98] ${selectedSwapPlayer === p.id
-                                                        ? "bg-yellow-500/20 border-yellow-400 ring-2 ring-yellow-400/50 shadow-yellow-500/20"
-                                                        : "bg-white/[0.04] border-white/[0.06] hover:bg-white/[0.08]"
-                                                        }`}
-                                                >
-                                                    <div className="flex-1 min-w-0">
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                                                <span className="text-sm font-bold text-white truncate">{p.username}</span>
-                                                                {p.skill_level && <SkillBadge skillLevel={p.skill_level} showLabel={false} />}
-                                                            </div>
-                                                            {p.nickname && <span className="text-[11px] text-slate-400 font-medium truncate mt-0.5">{p.nickname}</span>}
-                                                            <span className="text-[11px] text-slate-500 font-bold shrink-0">{actualPlayerCounts.get(p.id) || 0} แมตช์</span>
-                                                        </div>
-                                                        <div className="mt-1 flex items-center gap-2">
-                                                            {tournamentMode === 'ranking' && <RankBadge rank={p.rankings?.[0]?.rank} stars={p.rankings?.[0]?.stars} showName={true} size="sm" />}
-                                                        </div>
-                                                    </div>
-                                                    <div className="shrink-0 text-slate-500 opacity-50 text-xs">↕️</div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    {/* Action Buttons */}
-                                    <div className="flex gap-2 pt-1">
-                                        <button
-                                            onClick={handleConfirmMatch}
-                                            disabled={drawing}
-                                            className="flex-1 min-h-[44px] rounded-xl bg-green-500 hover:bg-green-400 active:scale-[0.97] text-white font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-lg shadow-green-500/20"
-                                        >
-                                            {drawing ? spinnerSvg : "✅ ตกลงและเริ่มแข่ง"}
-                                        </button>
-                                        <button
-                                            onClick={() => { calculateNextMatch({ reroll: true }); setSelectedSwapPlayer(null); }}
-                                            className="min-w-[44px] min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white flex items-center justify-center hover:bg-white/10 active:scale-90 transition-all text-lg"
-                                            title="สุ่มใหม่"
-                                        >
-                                            🔄
-                                        </button>
-                                    </div>
-                                </div>
+                        <div className="animate-in fade-in slide-in-from-top-2 duration-300 space-y-2">
+                            <div className="rounded-xl border border-white/10 bg-black/20 overflow-hidden">
+                                {previewTeam("A", previewMatch.teamA)}
+                                {previewTeam("B", previewMatch.teamB)}
+                            </div>
+                            <p className="text-xs text-slate-400">แตะชื่อหนึ่งคน แล้วแตะอีกคนในทีมตรงข้ามเพื่อสลับ</p>
+                            <div className="flex gap-2">
+                                <button
+                                    onClick={() => { calculateNextMatch({ reroll: true }); setSelectedSwapPlayer(null); }}
+                                    disabled={drawing}
+                                    className="min-h-12 px-4 rounded-xl border border-white/15 text-slate-200 text-sm hover:bg-white/5 active:scale-[0.98] transition-all disabled:opacity-60"
+                                >
+                                    สุ่มใหม่
+                                </button>
+                                <button
+                                    onClick={() => { setPreviewMatch(null); setSelectedSwapPlayer(null); }}
+                                    className="min-h-12 px-4 rounded-xl border border-white/15 text-slate-200 text-sm hover:bg-white/5 active:scale-[0.98] transition-all"
+                                >
+                                    ปิด
+                                </button>
+                                <button
+                                    onClick={handleConfirmMatch}
+                                    disabled={drawing}
+                                    className="flex-1 min-h-12 rounded-xl bg-[#2ecc71] hover:bg-[#3ee083] text-[#052e16] font-bold text-[15px] active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+                                >
+                                    {drawing ? spinnerSvg : "ลงสนาม"}
+                                </button>
                             </div>
                         </div>
                     )}
@@ -319,7 +253,7 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
                                                     }`}>
                                                     <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isBusy ? "bg-orange-400 animate-pulse" : isPaused ? "bg-yellow-500" : "bg-green-400"
                                                         }`} />
-                                                    <span className={`flex-1 text-xs font-medium truncate ${isBusy || isPaused ? "text-slate-500" : "text-slate-200"
+                                                    <span className={`flex-1 text-xs font-medium [overflow-wrap:anywhere] ${isBusy || isPaused ? "text-slate-500" : "text-slate-200"
                                                         }`}>
                                                         <div className="flex flex-col">
                                                             <div className="flex items-center gap-1.5">
@@ -380,12 +314,12 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
                         <button
                             onClick={() => calculateNextMatch()}
                             disabled={drawing || !jwt || availablePlayers.length < (tournamentType === "double" ? 4 : 2)}
-                            className="w-full min-h-[52px] mt-2 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 active:scale-[0.98] text-white font-black text-sm transition-all shadow-lg shadow-indigo-500/25 disabled:opacity-50 flex items-center justify-center gap-2"
+                            className="w-full min-h-12 mt-2 rounded-xl bg-[#2ecc71] hover:bg-[#3ee083] active:scale-[0.98] text-[#052e16] font-bold text-[15px] transition-all disabled:opacity-50 disabled:bg-white/10 disabled:text-slate-400 flex items-center justify-center gap-2"
                         >
                             {drawing ? <>{spinnerSvg}<span>กำลังสุ่ม...</span></>
                                 : !jwt ? <span>🔒 เข้าสู่ระบบเพื่อสุ่ม</span>
                                     : availablePlayers.length < (tournamentType === "double" ? 4 : 2) ? <span>⏳ รอผู้เล่นว่าง...</span>
-                                        : <><span>🎲 สุ่มแมตช์ถัดไป</span></>}
+                                        : <span>สุ่มคู่</span>}
                         </button>
                     )}
 
@@ -414,7 +348,7 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
                                                                 <span className="text-[11px] font-bold text-indigo-400">{p.username.charAt(0).toUpperCase()}</span>
                                                             </div>
                                                             <div className="flex flex-col min-w-0">
-                                                                <span className="font-bold text-indigo-300 text-xs sm:text-sm truncate block">{p.username}</span>
+                                                                <span className="font-bold text-indigo-300 text-xs sm:text-sm [overflow-wrap:anywhere]">{p.username}</span>
                                                             </div>
                                                         </div>
                                                     ) : (
@@ -452,7 +386,7 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
                                                                 <span className="text-[11px] font-bold text-rose-400">{p.username.charAt(0).toUpperCase()}</span>
                                                             </div>
                                                             <div className="flex flex-col min-w-0">
-                                                                <span className="font-bold text-rose-300 text-xs sm:text-sm truncate block">{p.username}</span>
+                                                                <span className="font-bold text-rose-300 text-xs sm:text-sm [overflow-wrap:anywhere]">{p.username}</span>
                                                             </div>
                                                         </div>
                                                     ) : (
@@ -507,7 +441,7 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
                                                 >
                                                     <div className="flex flex-col min-w-0 flex-1">
                                                         <div className="flex items-center gap-1.5 min-w-0">
-                                                            <div className="text-xs sm:text-sm font-bold text-slate-200 truncate">{p.username}</div>
+                                                            <div className="text-xs sm:text-sm font-bold text-slate-200 [overflow-wrap:anywhere]">{p.username}</div>
                                                             {p.skill_level && <div className="shrink-0"><SkillBadge skillLevel={p.skill_level} showLabel={false} /></div>}
                                                         </div>
                                                         <div className="flex items-center gap-2 mt-1">
@@ -578,7 +512,7 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
                                                             <div key={p.id} className="flex items-center gap-2">
                                                                 {tournamentMode === 'ranking' && <RankBadge rank={p.rankings?.[0]?.rank} stars={p.rankings?.[0]?.stars} size="sm" showName={true} />}
                                                                 <div className="flex items-center gap-1">
-                                                                    <span className="text-[11px] font-bold text-white truncate">{p.username}</span>
+                                                                    <span className="text-[11px] font-bold text-white [overflow-wrap:anywhere]">{p.username}</span>
                                                                     {p.skill_level && <SkillBadge skillLevel={p.skill_level} showLabel={false} />}
                                                                 </div>
                                                                 {p.nickname && <span className="text-[11px] text-slate-400 font-medium truncate mt-0.5">{p.nickname}</span>}
@@ -616,8 +550,8 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
                     {/* ── Add / Edit team section ── */}
                     <div className="mx-4 mb-4 mt-2">
                         <button
-                            onClick={() => setIsTeamBuilderOpen(!isTeamBuilderOpen)}
-                            className={`w-full flex items-center justify-between p-4 rounded-2xl border transition-all ${isTeamBuilderOpen ? "bg-black/20 border-white/5 rounded-b-none border-b-transparent" : "bg-black/20 border-white/5 hover:bg-white/[0.02]"}`}
+                            onClick={() => setIsTeamBuilderOpen(!builderOpen)}
+                            className={`w-full flex items-center justify-between p-4 rounded-2xl border transition-all ${builderOpen ? "bg-black/20 border-white/5 rounded-b-none border-b-transparent" : "bg-black/20 border-white/5 hover:bg-white/[0.02]"}`}
                         >
                             <h3 className="text-sm font-black text-white flex items-center gap-2">
                                 <span className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center text-xs shadow-inner shadow-amber-500/10">
@@ -628,16 +562,16 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
                                     : `บันทึกทีม ${permanentTeams.length + 1}`}
                             </h3>
                             <div className="flex items-center gap-3">
-                                {isTeamBuilderOpen && (
+                                {builderOpen && (
                                     <span className={`text-xs font-black px-2 py-1 rounded-lg border ${selectedForNew.length === playersPerTeam ? "bg-amber-500/20 text-amber-400 border-amber-500/30 shadow-[0_0_10px_rgba(245,158,11,0.2)]" : "bg-white/5 text-slate-400 border-white/10"}`}>
                                         {selectedForNew.length}/{playersPerTeam}
                                     </span>
                                 )}
-                                <span className={`transition-transform duration-200 text-slate-400 ${isTeamBuilderOpen ? "rotate-180" : ""}`}>▾</span>
+                                <span className={`transition-transform duration-200 text-slate-400 ${builderOpen ? "rotate-180" : ""}`}>▾</span>
                             </div>
                         </button>
 
-                        {isTeamBuilderOpen && (
+                        {builderOpen && (
                             <div className="p-4 sm:p-5 bg-black/20 rounded-b-2xl border border-t-0 border-white/5 animate-in fade-in slide-in-from-top-2">
                                 {/* Visual Slots */}
                         <div className="grid grid-cols-2 gap-3 mb-4">
@@ -655,7 +589,7 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
                                                     <span className="text-[11px] font-bold text-amber-400">{p.username.charAt(0).toUpperCase()}</span>
                                                 </div>
                                                 <div className="flex flex-col min-w-0">
-                                                    <span className="font-bold text-amber-300 text-xs sm:text-sm truncate block">{p.username}</span>
+                                                    <span className="font-bold text-amber-300 text-xs sm:text-sm [overflow-wrap:anywhere]">{p.username}</span>
                                                     {p.skill_level && <span className="text-[11px] text-amber-500/80">{p.skill_level}</span>}
                                                 </div>
                                             </div>
@@ -717,7 +651,7 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
 
                                         <div className="flex-1 flex flex-col items-start min-w-0">
                                             <div className="flex items-center gap-1.5 min-w-0 w-full">
-                                                <span className={`text-xs sm:text-sm font-bold truncate ${isSelected ? 'text-amber-300' : 'text-slate-200'}`}>{p.username}</span>
+                                                <span className={`text-xs sm:text-sm font-bold [overflow-wrap:anywhere] ${isSelected ? 'text-amber-300' : 'text-slate-200'}`}>{p.username}</span>
                                                 {p.skill_level && <div className="shrink-0"><SkillBadge skillLevel={p.skill_level} showLabel={false} /></div>}
                                                 {isBusy && <span className="text-[11px] font-black uppercase bg-orange-500/20 text-orange-400 px-1 rounded shrink-0">แข่งอยู่</span>}
                                             </div>
@@ -766,6 +700,7 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
                 )}
 
             </div>
+        </section>
         </div>
     );
 }

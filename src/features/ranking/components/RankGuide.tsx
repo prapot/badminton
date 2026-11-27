@@ -1,7 +1,7 @@
 export function RankGuide() {
     return (
-        <div className="mt-16 mb-20">
-            <div className="text-center mb-12">
+        <div>
+            <div className="text-center mb-8 pt-2">
                 <h2 className="text-3xl sm:text-4xl font-black text-white uppercase tracking-tighter mb-3">
                     Rank <span className="text-green-500">Progression</span> Guide
                 </h2>
@@ -73,7 +73,7 @@ export function RankGuide() {
             </div>
 
             {/* Rules Note */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-10">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">
                 <div className="relative overflow-hidden bg-white/[0.02] backdrop-blur-xl border border-white/10 rounded-[2.5rem] p-6 sm:p-8 group">
                     <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-r from-amber-500/5 via-yellow-500/5 to-transparent pointer-events-none" />
                     <div className="relative flex flex-col items-center sm:items-start gap-4">

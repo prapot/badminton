@@ -55,6 +55,8 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
         cancelEdit,
         removeTeam,
         calculateNextMatch,
+        missingSkillPlayers,
+        handleSetSkill,
         handleConfirmMatch,
         handleConfirmManualMatch,
         spinnerSvg,
@@ -346,6 +348,28 @@ export default function EndlessModeManager(props: UseEndlessModeManagerProps) {
                                                 </div>
                                             );
                                         })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Players with no skill level: the draw counts them as N, so balancing is a guess */}
+                    {pairingMode === 'auto' && !previewMatch && missingSkillPlayers.length > 0 && (
+                        <div className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                            <p className="font-bold">
+                                ⚠️ {missingSkillPlayers.length} คนยังไม่มีระดับมือ ระบบนับเป็นระดับ N การจับคู่ให้สูสีจึงอาจไม่แม่น
+                            </p>
+                            {userId && (
+                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                    {missingSkillPlayers.map(p => (
+                                        <button
+                                            key={p.id}
+                                            onClick={() => handleSetSkill(p)}
+                                            className="min-h-[32px] rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 font-bold text-amber-100 hover:bg-amber-400/20 active:scale-95 transition-all"
+                                        >
+                                            ตั้งระดับ {p.username}
+                                        </button>
+                                    ))}
                                 </div>
                             )}
                         </div>

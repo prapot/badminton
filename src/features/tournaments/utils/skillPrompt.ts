@@ -1,7 +1,10 @@
 import Swal from 'sweetalert2';
 import { SKILL_LEVELS } from '../constants/skillLevels';
 
-export const promptSkillLevel = async (defaultSkillLevel?: string | null): Promise<string | null> => {
+export const promptSkillLevel = async (
+    defaultSkillLevel?: string | null,
+    opts: { title?: string; confirmText?: string } = {},
+): Promise<string | null> => {
     // Generate HTML from constants
     const skillOptionsHtml = SKILL_LEVELS.map(skill => `
     <label class="relative cursor-pointer group w-full">
@@ -32,10 +35,10 @@ export const promptSkillLevel = async (defaultSkillLevel?: string | null): Promi
 `;
 
     const { value: skillLevel } = await Swal.fire({
-        title: "เลือกระดับมือของคุณ",
+        title: opts.title ?? "เลือกระดับมือของคุณ",
         html: htmlStr,
         showCancelButton: true,
-        confirmButtonText: "เข้าร่วม",
+        confirmButtonText: opts.confirmText ?? "เข้าร่วม",
         cancelButtonText: "ยกเลิก",
         background: "#1a2535",
         color: "#f1f5f9",

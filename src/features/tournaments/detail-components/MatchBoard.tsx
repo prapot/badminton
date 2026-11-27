@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ApiMatch, TournamentInfo } from "../types";
-import { canEditMatchScore, isActive } from "../utils/matchView";
+import { canEditMatchScore, isActive, isPlayerInMatch } from "../utils/matchView";
 import MatchCard from "./match/MatchCard";
 
 interface MatchBoardProps {
@@ -34,7 +34,7 @@ export default function MatchBoard({ tournamentInfo, matches, userId, isOwner, s
     const results = showAllResults ? done : done.slice(0, RESULTS_SHOWN);
 
     const title = (m: ApiMatch) => isFixedDraw ? `รอบ ${m.round} · #${m.match_no}` : `#${m.match_no}`;
-    const mine = (m: ApiMatch) => !!userId && [m.team_a_id, m.team_b_id].some(t => t?.team_players?.some(tp => tp.user_id?.id === userId));
+    const mine = (m: ApiMatch) => isPlayerInMatch(m, userId);
     const canEdit = (m: ApiMatch) => ongoing && canEditMatchScore(m, userId, isOwner);
 
     const editButton = (m: ApiMatch, label: string, primary: boolean) => (

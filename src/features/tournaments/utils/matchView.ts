@@ -28,10 +28,10 @@ export function isPlayerInMatch(m: ApiMatch, userId: number | null | undefined):
     return [m.team_a_id, m.team_b_id].some(t => t?.team_players?.some(tp => tp.user_id?.id === userId));
 }
 
-/** Only the organizer or a player in the match may enter or edit its score */
+/** Any logged-in user may enter or edit a score; a cancelled match stays with the organizer */
 export function canEditMatchScore(m: ApiMatch, userId: number | null | undefined, isOwner: boolean): boolean {
     if (m.match_status === "cancelled") return isOwner;
-    return isOwner || isPlayerInMatch(m, userId);
+    return isOwner || userId != null;
 }
 
 /** My match that is on court or next up (lowest match number first) */

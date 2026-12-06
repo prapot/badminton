@@ -28,10 +28,10 @@ describe("isPlayerInMatch / canEditMatchScore", () => {
         expect(isPlayerInMatch(m, null)).toBe(false);
     });
 
-    it("lets players in the match and the organizer score it, nobody else", () => {
+    it("lets anyone logged in score it, not anonymous users", () => {
         expect(canEditMatchScore(m, ME, false)).toBe(true);
         expect(canEditMatchScore(m, 99, true)).toBe(true);
-        expect(canEditMatchScore(m, 99, false)).toBe(false);
+        expect(canEditMatchScore(m, 99, false)).toBe(true);
         expect(canEditMatchScore(m, undefined, false)).toBe(false);
     });
 

@@ -103,10 +103,10 @@ export function TournamentDetailClient({ id }: { id: string }) {
     const isOngoing = tournamentInfo?.tournament_status === "ongoing";
     // My match goes to the top of the page (and the tab says "ถึงคิวคุณ")
     const myActiveMatch = isOngoing ? findMyActiveMatch(apiMatches, user.id) : null;
-    // Only players in the match and the organizer may score it (the backend enforces the same rule)
+    // Anyone logged in may score it; only a cancelled match is organizer-only
     const openScoreIfAllowed = (m: Parameters<typeof openScoreEditor>[0]) => {
         if (canEditMatchScore(m, user.id, isOwner)) openScoreEditor(m);
-        else showToast("เฉพาะผู้เล่นในแมตช์นี้หรือผู้จัดเท่านั้นที่บันทึกผลได้", "error");
+        else showToast("แมตช์ที่ยกเลิกแล้ว เฉพาะผู้จัดเท่านั้นที่แก้ไขได้", "error");
     };
 
     return (

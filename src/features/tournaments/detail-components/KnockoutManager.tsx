@@ -212,13 +212,14 @@ const KnockoutManager: React.FC<KnockoutManagerProps> = ({
                                                 <div
                                                     onClick={() => {
                                                         if (tournamentInfo.tournament_status === "completed") return;
-                                                        if (isOwner) {
+                                                        // anyone logged in may score (the parent shows a toast otherwise)
+                                                        if (userId) {
                                                             setScoreEditing(m);
                                                             setScoreA(m.score_a || 0);
                                                             setScoreB(m.score_b || 0);
                                                         }
                                                     }}
-                                                    className={`w-full ${isUserInMatch ? 'bg-yellow-500/5 border-yellow-400 ring-1 ring-yellow-400/50 shadow-[0_0_15px_rgba(250,204,21,0.15)]' : 'bg-[#0f172a] border-white/5'} border rounded-2xl overflow-hidden shadow-2xl transition-all ${isOwner ? `hover:scale-[1.03] cursor-pointer ${!isUserInMatch ? 'hover:border-indigo-500/50' : ''}` : 'cursor-default'}`}
+                                                    className={`w-full ${isUserInMatch ? 'bg-yellow-500/5 border-yellow-400 ring-1 ring-yellow-400/50 shadow-[0_0_15px_rgba(250,204,21,0.15)]' : 'bg-[#0f172a] border-white/5'} border rounded-2xl overflow-hidden shadow-2xl transition-all ${userId ? `hover:scale-[1.03] cursor-pointer ${!isUserInMatch ? 'hover:border-indigo-500/50' : ''}` : 'cursor-default'}`}
                                                 >
                                                     {/* Match Meta */}
                                                     <div className="bg-white/5 px-4 py-2 flex justify-between items-center border-b border-white/5">

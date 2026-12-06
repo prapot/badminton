@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { cn } from "@/shared/utils/utils";
 import { ApiSeason, Leaderboard } from "@/features/ranking/types";
 import { countByRank, groupByRank, matchesSearch, tierStyle } from "@/features/ranking/leaderboard";
 import { Podium } from "./Podium";
@@ -103,12 +105,22 @@ export function LeaderboardView({ leaderboard, season, loading, error, myId }: P
                             </summary>
                             <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2 px-3 pb-3">
                                 {unrankedShown.map(p => (
-                                    <li key={p.userId} className="flex items-center gap-2 min-w-0 px-2 py-1.5 rounded-xl bg-white/[0.03]">
-                                        <PlayerAvatar userId={p.userId} username={p.username} picture={p.picture} size={28} className="rounded-lg" />
-                                        <div className="min-w-0">
-                                            <p className="text-xs font-bold text-slate-300 truncate">{p.username}</p>
-                                            {p.nickname && <p className="text-[11px] text-slate-500 truncate">{p.nickname}</p>}
-                                        </div>
+                                    <li key={p.userId} className="min-w-0">
+                                        <Link
+                                            href={`/history/${p.userId}`}
+                                            className={cn(
+                                                "flex items-center gap-2 min-w-0 px-2 py-1.5 min-h-11 rounded-xl border transition-colors",
+                                                p.userId === myId
+                                                    ? "bg-green-500/10 border-green-500/40"
+                                                    : "bg-white/[0.03] border-transparent hover:bg-white/[0.06]"
+                                            )}
+                                        >
+                                            <PlayerAvatar userId={p.userId} username={p.username} picture={p.picture} size={28} className="rounded-lg" />
+                                            <div className="min-w-0">
+                                                <p title={p.username} className="text-xs font-bold text-slate-300 truncate">{p.username}</p>
+                                                {p.nickname && <p className="text-[11px] text-slate-500 truncate">{p.nickname}</p>}
+                                            </div>
+                                        </Link>
                                     </li>
                                 ))}
                             </ul>

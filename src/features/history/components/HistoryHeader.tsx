@@ -61,6 +61,14 @@ export function HistoryHeader({ targetUser, lifetimeStats, perspective }: Props)
                         {targetUser?.username ?? <span className="inline-block h-6 w-32 rounded bg-white/10 animate-pulse align-middle" />}
                     </h1>
                     {targetUser?.nickname && <p className="text-sm text-slate-400">{targetUser.nickname}</p>}
+                    {targetUser?.email && (
+                        <a
+                            href={`mailto:${targetUser.email}`}
+                            className="mt-0.5 inline-flex max-w-full items-center gap-1 text-xs text-slate-400 hover:text-sky-300 break-all"
+                        >
+                            <span aria-hidden>✉️</span> {targetUser.email}
+                        </a>
+                    )}
                 </div>
             </div>
 

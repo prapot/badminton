@@ -65,6 +65,7 @@ export interface TargetUser {
     id: number;
     username: string;
     nickname?: string;
+    email?: string | null;
     picture?: { url: string } | null;
 }
 
